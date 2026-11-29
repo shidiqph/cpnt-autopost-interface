@@ -1,0 +1,108 @@
+const BASE_URL = ''
+
+async function request(endpoint, options = {}) {
+	const config = {
+		headers: {
+			'Content-Type': 'application/json',
+			...options.headers
+		},
+		credentials: 'include',
+		...options
+	}
+
+	const response = await fetch(`${BASE_URL}${endpoint}`, config)
+	const data = await response.json().catch(() => ({}))
+
+	if (!response.ok) {
+		const message = data.error || `Request failed with status ${response.status}`
+		throw new Error(message)
+	}
+
+	return data
+}
+
+// Authentication API
+export const authApi = {
+	login: (email, password) =>
+		request('/api/auth/login', {
+			method: 'POST',
+			body: JSON.stringify({ email, password })
+		}),
+
+	register: (email, password) =>
+		request('/api/auth/register', {
+			method: 'POST',
+			body: JSON.stringify({ email, password })
+		}),
+
+	logout: () =>
+		request('/api/auth/logout', {
+			method: 'POST'
+		}),
+
+	getMe: () => request('/api/auth/me')
+}
+
+// Accounts API
+export const accountsApi = {
+	list: () => request('/api/v1/accounts'),
+	disconnect: (id) =>
+		request(`/api/v1/accounts/${id}`, {
+			method: 'DELETE'
+		})
+}
+
+// Caption Rules API
+export const rulesApi = {
+	list: () => request('/api/v1/rules'),
+	create: (data) =>
+		request('/api/v1/rules', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		}),
+	update: (id, data) =>
+		request(`/api/v1/rules/${id}`, {
+			method: 'PUT',
+			body: JSON.stringify(data)
+		}),
+	delete: (id) =>
+		request(`/api/v1/rules/${id}`, {
+			method: 'DELETE'
+		})
+}
+
+// Scheduled Posts / Queue API
+export const postsApi = {
+	list: (status = '') => {
+		const query = status ? `?status=${encodeURIComponent(status)}` : ''
+		return request(`/api/v1/posts${query}`)
+	},
+	create: (data) =>
+		request('/api/v1/posts', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		}),
+	update: (id, data) =>
+		request(`/api/v1/posts/${id}`, {
+			method: 'PUT',
+			body: JSON.stringify(data)
+		}),
+	delete: (id) =>
+		request(`/api/v1/posts/${id}`, {
+			method: 'DELETE'
+		})
+}
+
+// AI Engine API
+export const aiApi = {
+	generateCPNT: (data) =>
+		request('/api/v1/ai/generate', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		}),
+	generateImage: (data) =>
+		request('/api/v1/ai/generate-image', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		})
+}

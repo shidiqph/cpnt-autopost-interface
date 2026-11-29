@@ -1,0 +1,195 @@
+<script>
+	export let posts = ['']
+	export let mediaUrl = ''
+	export let selectedAccount = null
+	export let isScheduling = false
+	export let onSchedule = () => {}
+
+	// Reactive check if any post exceeds 500 characters
+	$: hasError = posts.some(p => (p || '').length > 500)
+	$: isEmpty = posts.every(p => !(p || '').trim())
+
+	function addPost() {
+		if (posts.length < 4) {
+			posts = [...posts, '']
+		}
+	}
+
+	function removePost(index) {
+		if (posts.length > 1) {
+			posts = posts.filter((_, i) => i !== index)
+		}
+	}
+
+	function autoResize(node) {
+		function resize() {
+			node.style.height = 'auto'
+			node.style.height = `${node.scrollHeight}px`
+		}
+		node.addEventListener('input', resize)
+		resize()
+		return {
+			destroy() {
+				node.removeEventListener('input', resize)
+			}
+		}
+	}
+</script>
+
+<div class="flex flex-col h-full bg-bg-primary rounded-2xl border border-hairline p-5">
+	<div class="flex items-center justify-between pb-4 border-b border-hairline mb-4">
+		<div class="flex items-center gap-2.5">
+			<span class="text-[14px] font-semibold tracking-tight text-text-primary">Pratinjau Utas</span>
+			<span class="text-[12px] font-medium text-text-muted px-2 py-0.5 rounded-full bg-bg-secondary border border-hairline">
+				{posts.length} {posts.length > 1 ? 'posts' : 'post'}
+			</span>
+		</div>
+		{#if posts.length < 4}
+			<button
+				type="button"
+				on:click={addPost}
+				class="text-[12px] font-medium text-text-secondary hover:text-text-primary px-2.5 py-1 rounded-full border border-hairline hover:bg-bg-hover transition-colors"
+			>
+				+ Tambah Balasan
+			</button>
+		{/if}
+	</div>
+
+	<!-- Thread Timeline -->
+	<div class="flex-1 overflow-y-auto pr-1">
+		{#each posts as post, i}
+			{@const charCount = (post || '').length}
+			{@const isOverLimit = charCount > 500}
+			{@const isLast = i === posts.length - 1}
+
+			<div class="relative flex gap-3.5 group">
+				<!-- Left Column: Avatar & Vertical Thread Connector Line -->
+				<div class="flex flex-col items-center">
+					<div class="w-9 h-9 rounded-full bg-bg-secondary border border-hairline overflow-hidden shrink-0 flex items-center justify-center">
+						{#if selectedAccount && selectedAccount.avatar_url}
+							<img src={selectedAccount.avatar_url} alt={selectedAccount.username} class="w-full h-full object-cover" />
+						{:else}
+							<svg class="w-5 h-5 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+								<circle cx="12" cy="8" r="4" />
+								<path d="M20 21a8 8 0 1 0-16 0" />
+							</svg>
+						{/if}
+					</div>
+
+					<!-- Vertical Connector Line between posts -->
+					{#if !isLast}
+						<div class="w-[2px] flex-1 bg-border-hairline my-1.5 transition-colors"></div>
+					{/if}
+				</div>
+
+				<!-- Right Column: Header, Inline Text Area, Image, Counter -->
+				<div class="flex-1 pb-6 min-w-0">
+					<!-- Post Author Header -->
+					<div class="flex items-center justify-between mb-1">
+						<div class="flex items-center gap-2">
+							<span class="text-[14px] font-semibold text-text-primary truncate">
+								{selectedAccount ? selectedAccount.username : 'akun_anda'}
+							</span>
+							<span class="text-[12px] text-text-muted">·</span>
+							<span class="text-[12px] text-text-muted">Baru saja</span>
+						</div>
+
+						{#if posts.length > 1}
+							<button
+								type="button"
+								on:click={() => removePost(i)}
+								class="opacity-0 group-hover:opacity-100 text-[12px] text-text-muted hover:text-status-danger p-1 rounded transition-opacity"
+								title="Hapus post ini"
+							>
+								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<line x1="18" y1="6" x2="6" y2="18" />
+									<line x1="6" y1="6" x2="18" y2="18" />
+								</svg>
+							</button>
+						{/if}
+					</div>
+
+					<!-- Inline Editable Text Area -->
+					<textarea
+						use:autoResize
+						bind:value={posts[i]}
+						placeholder={i === 0 ? 'Tulis atau generate pembuka utas...' : 'Tulis balasan utas berikutnya...'}
+						rows="3"
+						class="w-full bg-transparent resize-none outline-none text-[15px] leading-relaxed text-text-primary placeholder:text-text-muted font-sans border-0 p-0 focus:ring-0"
+					></textarea>
+
+					<!-- First Post Image Preview (if mediaUrl provided) -->
+					{#if i === 0 && mediaUrl}
+						<div class="relative mt-3 rounded-xl overflow-hidden border border-hairline max-h-64 bg-bg-secondary">
+							<img src={mediaUrl} alt="Product Media" class="w-full h-full object-contain max-h-64" />
+							<button
+								type="button"
+								on:click={() => mediaUrl = ''}
+								class="absolute top-2 right-2 bg-black/60 hover:bg-black text-white p-1.5 rounded-full text-[11px] transition-colors"
+								title="Hapus gambar"
+							>
+								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<line x1="18" y1="6" x2="6" y2="18" />
+									<line x1="6" y1="6" x2="18" y2="18" />
+								</svg>
+							</button>
+						</div>
+					{/if}
+
+					<!-- Threads Actions Bar & Character Counter -->
+					<div class="flex items-center justify-between mt-3 pt-2 text-text-muted">
+						<!-- Decorative Threads action icons (Heart, Reply, Repost, Share) -->
+						<div class="flex items-center gap-4 text-text-muted">
+							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+								<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+							</svg>
+							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+								<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+							</svg>
+							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+								<polyline points="17 1 21 5 17 9" />
+								<path d="M3 11V9a4 4 0 0 1 4-4h14" />
+								<polyline points="7 23 3 19 7 15" />
+								<path d="M21 13v2a4 4 0 0 1-4 4H3" />
+							</svg>
+							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+								<line x1="22" y1="2" x2="11" y2="13" />
+								<polygon points="22 2 15 22 11 13 2 9 22 2" />
+							</svg>
+						</div>
+
+						<!-- Tabular Character Counter -->
+						<div class="text-[12px] font-mono tabular-nums {isOverLimit ? 'text-status-danger font-semibold' : 'text-text-secondary'}">
+							{charCount} / 500
+						</div>
+					</div>
+				</div>
+			</div>
+		{/each}
+	</div>
+
+	<!-- Bottom Action: Schedule Button -->
+	<div class="pt-4 border-t border-hairline mt-auto">
+		<button
+			type="button"
+			on:click={onSchedule}
+			disabled={hasError || isEmpty || isScheduling || !selectedAccount}
+			class="w-full py-3 px-5 rounded-full font-semibold text-[14px] transition-opacity flex items-center justify-center gap-2 bg-accent-primary text-bg-primary disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+		>
+			{#if isScheduling}
+				<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+					<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+					<path d="M12 2a10 10 0 0 1 10 10" />
+				</svg>
+				<span>Menjadwalkan Utas...</span>
+			{:else}
+				<span>Jadwalkan Utas</span>
+			{/if}
+		</button>
+		{#if !selectedAccount}
+			<p class="text-[12px] text-center text-text-muted mt-2">Pilih akun Meta Threads tujuan di formulir sebelah kiri</p>
+		{:else if hasError}
+			<p class="text-[12px] text-center text-status-danger mt-2">Salah satu post melebihi batas 500 karakter</p>
+		{/if}
+	</div>
+</div>

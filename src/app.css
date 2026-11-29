@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+	--bg-primary: #FFFFFF;
+	--bg-secondary: #FAFAFA;
+	--bg-hover: #F4F4F5;
+	--border-hairline: #E5E5E5;
+	--border-strong: #D4D4D8;
+	--text-primary: #101010;
+	--text-secondary: #737373;
+	--text-muted: #A3A3A3;
+	--accent-primary: #101010;
+	--accent-contrast: #FFFFFF;
+	--status-danger: #DC2626;
+}
+
+.dark {
+	--bg-primary: #0A0A0A;
+	--bg-secondary: #141414;
+	--bg-hover: #1F1F1F;
+	--border-hairline: #262626;
+	--border-strong: #3F3F46;
+	--text-primary: #F5F5F5;
+	--text-secondary: #8E8E8E;
+	--text-muted: #525252;
+	--accent-primary: #F5F5F5;
+	--accent-contrast: #0A0A0A;
+	--status-danger: #DC2626;
+}
+
+body {
+	background-color: var(--bg-primary);
+	color: var(--text-primary);
+	min-height: 100vh;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Tabular numbers for counters and timers */
+.tabular-nums {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Hairline border utility */
+.border-hairline {
+	border-color: var(--border-hairline);
+}
+
+/* Custom scrollbar matching monochrome aesthetic */
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background: var(--border-hairline);
+	border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: var(--border-strong);
+}
