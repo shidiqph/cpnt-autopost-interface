@@ -405,11 +405,11 @@
 							id="comp-topic-desc"
 							bind:value={topicDescription}
 							rows="2"
-							placeholder="Contoh: Rekomendasi skincare laki-laki menurut Dokter Tirta..."
+							placeholder="Contoh: Rekomendasi Parfum lokal by Ade Setiawan..."
 							class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2.5 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors resize-none"
 						></textarea>
 						<span class="text-[11px] text-text-muted">
-							Digunakan oleh AI sebagai dasar hook cerita pembuka pada <strong>Post 1</strong> sebelum masuk ke balasan produk.
+							AI akan merangkai <strong>Utas 1</strong> sebagai hook tajam dan to-the-point yang mengarahkan ke daftar kurasi produk di bawahnya (diakhiri penunjuk 👇).
 						</span>
 					</div>
 				{/if}
@@ -492,7 +492,7 @@
 					<div class="flex flex-col gap-4">
 						<div class="flex items-center justify-between">
 							<span class="text-[13px] font-semibold text-text-primary">Daftar Produk Rekomendasi</span>
-							<span class="text-[12px] text-text-muted">Post awal = Hook Topik, Post berikutnya = 1 Post per Produk</span>
+							<span class="text-[12px] text-text-muted">Utas 1 = Hook Topik (diakhiri 👇), Utas 2..N = 1 Post per Produk + Link</span>
 						</div>
 
 						{#each products as item, idx}
