@@ -3,6 +3,9 @@
 	export let mediaUrl = ''
 	export let selectedAccount = null
 	export let isScheduling = false
+	export let lastError = ''
+	export let lastSuccess = ''
+	export let onDismissAlert = () => {}
 	export let onSchedule = () => {}
 
 	// Reactive check if any post exceeds 500 characters
@@ -168,8 +171,39 @@
 		{/each}
 	</div>
 
-	<!-- Bottom Action: Schedule Button -->
-	<div class="pt-4 border-t border-hairline mt-auto">
+	<!-- Bottom Action: Schedule Button & Feedback Alerts -->
+	<div class="pt-4 border-t border-hairline mt-auto flex flex-col gap-3">
+		{#if lastError}
+			<div class="p-3 rounded-xl text-[12px] bg-status-danger/10 border border-status-danger/25 text-status-danger flex items-start justify-between gap-2">
+				<div class="flex items-start gap-2">
+					<svg class="w-4 h-4 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<circle cx="12" cy="12" r="10" />
+						<line x1="12" y1="8" x2="12" y2="12" />
+						<line x1="12" y1="16" x2="12.01" y2="16" />
+					</svg>
+					<span class="leading-relaxed font-medium">{lastError}</span>
+				</div>
+				<button type="button" on:click={onDismissAlert} class="hover:opacity-80 p-0.5" title="Tutup peringatan">✕</button>
+			</div>
+		{/if}
+
+		{#if lastSuccess}
+			<div class="p-3 rounded-xl text-[12px] bg-bg-secondary border border-border-strong text-text-primary flex items-start justify-between gap-2">
+				<div class="flex items-start gap-2">
+					<svg class="w-4 h-4 shrink-0 mt-0.5 text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<polyline points="20 6 9 17 4 12" />
+					</svg>
+					<div class="flex flex-col gap-1">
+						<span class="leading-relaxed font-semibold">{lastSuccess}</span>
+						<a href="/queue" class="underline text-text-primary font-bold hover:opacity-80">
+							Buka Antrean Postingan &rarr;
+						</a>
+					</div>
+				</div>
+				<button type="button" on:click={onDismissAlert} class="hover:opacity-80 p-0.5" title="Tutup notifikasi">✕</button>
+			</div>
+		{/if}
+
 		<button
 			type="button"
 			on:click={onSchedule}
@@ -187,9 +221,9 @@
 			{/if}
 		</button>
 		{#if !selectedAccount}
-			<p class="text-[12px] text-center text-text-muted mt-2">Pilih akun Meta Threads tujuan di formulir sebelah kiri</p>
+			<p class="text-[12px] text-center text-text-muted">Pilih akun Meta Threads tujuan di formulir sebelah kiri</p>
 		{:else if hasError}
-			<p class="text-[12px] text-center text-status-danger mt-2">Salah satu post melebihi batas 500 karakter</p>
+			<p class="text-[12px] text-center text-status-danger">Salah satu post melebihi batas 500 karakter</p>
 		{/if}
 	</div>
 </div>

@@ -168,6 +168,21 @@
 	let isScheduling = false
 	let successMessage = ''
 	let errorMessage = ''
+	let toast = null
+	let toastTimer = null
+
+	function showToast(type, title, message, actionUrl = '', actionText = '') {
+		if (toastTimer) clearTimeout(toastTimer)
+		toast = { type, title, message, actionUrl, actionText }
+		toastTimer = setTimeout(() => {
+			toast = null
+		}, type === 'error' ? 8000 : 6000)
+	}
+
+	function closeToast() {
+		if (toastTimer) clearTimeout(toastTimer)
+		toast = null
+	}
 
 	$: selectedAccount = accounts.find(a => a.id === selectedAccountId) || accounts[0] || null
 
@@ -258,11 +273,15 @@
 
 	async function handleBulkSchedule() {
 		if (parsedBulkLinks.length === 0) {
-			errorMessage = 'Masukkan minimal 1 link Shopee valid (diawali http:// atau https://).'
+			const msg = 'Masukkan minimal 1 link Shopee valid (diawali http:// atau https://).'
+			errorMessage = msg
+			showToast('error', 'Link Shopee Tidak Valid', msg)
 			return
 		}
 		if (!selectedAccountId) {
-			errorMessage = 'Pilih akun Threads terlebih dahulu.'
+			const msg = 'Pilih akun Meta Threads tujuan terlebih dahulu.'
+			errorMessage = msg
+			showToast('error', 'Akun Threads Belum Dipilih', msg)
 			return
 		}
 		isBulkScheduling = true
@@ -279,10 +298,20 @@
 				topic: topic.trim(),
 				items
 			})
-			successMessage = res.message || `Berhasil menjadwalkan ${res.scheduled} postingan!`
+			const msg = res.message || `Berhasil menjadwalkan ${res.scheduled} postingan!`
+			successMessage = msg
+			showToast(
+				'success',
+				'Jadwal Massal Berhasil!',
+				`${res.scheduled} postingan telah otomatis dibuat dan disebar ke slot waktu prima tanpa bentrok.`,
+				'/queue',
+				'Buka Antrean Postingan →'
+			)
 			bulkLinksText = ''
 		} catch (err) {
-			errorMessage = err.message || 'Gagal memproses bulk scheduling.'
+			const errMsg = err.message || 'Gagal memproses bulk scheduling.'
+			errorMessage = errMsg
+			showToast('error', 'Gagal Jadwal Massal', errMsg)
 		} finally {
 			isBulkScheduling = false
 			bulkProgressText = ''
@@ -404,28 +433,36 @@
 		successMessage = ''
 
 		if (!selectedAccountId) {
-			errorMessage = 'Pilih akun Meta Threads tujuan terlebih dahulu.'
+			const msg = 'Pilih akun Meta Threads tujuan terlebih dahulu.'
+			errorMessage = msg
+			showToast('error', 'Gagal Menjadwalkan Utas', msg)
 			return
 		}
 
 		let mainAffiliateUrl = ''
 		if (mode === 'cpnt') {
 			if (!affiliateUrl.trim()) {
-				errorMessage = 'Link Shopee Affiliate wajib diisi.'
+				const msg = 'Link Shopee Affiliate wajib diisi.'
+				errorMessage = msg
+				showToast('error', 'Gagal Menjadwalkan Utas', msg)
 				return
 			}
 			mainAffiliateUrl = affiliateUrl.trim()
 		} else {
 			const valid = products.find(p => p.affiliateUrl.trim())
 			if (!valid) {
-				errorMessage = 'Minimal harus ada 1 link Shopee Affiliate produk.'
+				const msg = 'Minimal harus ada 1 link Shopee Affiliate produk.'
+				errorMessage = msg
+				showToast('error', 'Gagal Menjadwalkan Utas', msg)
 				return
 			}
 			mainAffiliateUrl = valid.affiliateUrl.trim()
 		}
 
 		if (posts.every(p => !p.trim())) {
-			errorMessage = 'Konten utas tidak boleh kosong.'
+			const msg = 'Konten utas tidak boleh kosong. Tulis atau generate teks terlebih dahulu.'
+			errorMessage = msg
+			showToast('error', 'Konten Masih Kosong', msg)
 			return
 		}
 
@@ -448,7 +485,16 @@
 				scheduled_at: scheduleDate.toISOString()
 			})
 
-			successMessage = 'Utas berhasil dijadwalkan masuk ke antrean!'
+			const msg = 'Utas berhasil dijadwalkan masuk ke antrean!'
+			successMessage = msg
+			showToast(
+				'success',
+				'Utas Berhasil Dijadwalkan!',
+				`Postingan telah masuk antrean untuk akun @${selectedAccount?.username || 'Threads'} dan akan terbit sesuai jadwal.`,
+				'/queue',
+				'Buka Antrean Postingan →'
+			)
+
 			// Reset inputs
 			affiliateUrl = ''
 			productName = ''
@@ -460,8 +506,11 @@
 			]
 			posts = ['']
 			mediaUrl = ''
+			selectedHook = ''
 		} catch (err) {
-			errorMessage = err.message || 'Gagal menjadwalkan utas.'
+			const errMsg = err.message || 'Gagal menjadwalkan utas ke antrean.'
+			errorMessage = errMsg
+			showToast('error', 'Gagal Menjadwalkan Utas', errMsg)
 		} finally {
 			isScheduling = false
 		}
@@ -472,7 +521,60 @@
 	<title>Composer — CPNT AutoPost</title>
 </svelte:head>
 
-<div class="max-w-7xl mx-auto p-4 md:p-8">
+<div class="max-w-7xl mx-auto p-4 md:p-8 relative">
+	<!-- Floating Toast Notification -->
+	{#if toast}
+		<aside
+			class="fixed top-6 right-6 z-50 max-w-sm sm:max-w-md w-full bg-bg-primary border border-border-strong rounded-2xl shadow-2xl p-4 flex items-start gap-3.5 transition-all"
+			role="status"
+			aria-live="polite"
+		>
+			<div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border {toast.type === 'success' ? 'bg-bg-secondary text-text-primary border-border-strong' : 'bg-status-danger/10 text-status-danger border-status-danger/30'}">
+				{#if toast.type === 'success'}
+					<svg class="w-5 h-5 text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+						<polyline points="20 6 9 17 4 12" />
+					</svg>
+				{:else}
+					<svg class="w-5 h-5 text-status-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="12" cy="12" r="10" />
+						<line x1="12" y1="8" x2="12" y2="12" />
+						<line x1="12" y1="16" x2="12.01" y2="16" />
+					</svg>
+				{/if}
+			</div>
+
+			<div class="flex-1 min-w-0 flex flex-col gap-1">
+				<div class="flex items-center justify-between">
+					<span class="text-[14px] font-bold text-text-primary">{toast.title}</span>
+					<button
+						type="button"
+						on:click={closeToast}
+						class="text-text-muted hover:text-text-primary p-1 rounded-lg transition-colors"
+						aria-label="Tutup notifikasi"
+					>
+						<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<line x1="18" y1="6" x2="6" y2="18" />
+							<line x1="6" y1="6" x2="18" y2="18" />
+						</svg>
+					</button>
+				</div>
+				<p class="text-[12px] text-text-secondary leading-relaxed break-words">
+					{toast.message}
+				</p>
+				{#if toast.actionUrl}
+					<div class="pt-2">
+						<a
+							href={toast.actionUrl}
+							class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bg-secondary hover:bg-bg-hover text-text-primary font-semibold text-[12px] border border-hairline transition-colors"
+						>
+							<span>{toast.actionText || 'Lihat Antrean'}</span>
+						</a>
+					</div>
+				{/if}
+			</div>
+		</aside>
+	{/if}
+
 	<!-- Page Header -->
 	<div class="flex flex-col gap-1 mb-6">
 		<h1 class="text-[24px] font-bold tracking-tight text-text-primary">Composer Utas Threads</h1>
@@ -1232,6 +1334,9 @@
 				bind:mediaUrl={mediaUrl}
 				{selectedAccount}
 				{isScheduling}
+				lastError={errorMessage}
+				lastSuccess={successMessage}
+				onDismissAlert={() => { errorMessage = ''; successMessage = ''; closeToast(); }}
 				onSchedule={handleSchedule}
 			/>
 		</div>
