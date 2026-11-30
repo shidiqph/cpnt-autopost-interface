@@ -4,18 +4,24 @@
 	import ThreadPreview from '$lib/components/ThreadPreview.svelte'
 	import { accountsApi, rulesApi, aiApi, postsApi } from '$lib/api.js'
 
-	// Form State
-	let affiliateUrl = ''
-	let productName = ''
-	let productDescription = ''
-	let promoInfo = ''
+	// Mode State: 'cpnt' (1 Produk) | 'listicle' (Multi-Produk Berantai)
+	let mode = 'cpnt'
+
+	// Common State
 	let topic = ''
 	let selectedAccountId = ''
-	let selectedPresetId = ''
-	let postCount = 4
-	let selectedRules = ['C', 'P', 'N', 'T']
 	let generateImageAi = false
 	let scheduledTime = ''
+
+	// Tone / Gaya Bahasa
+	const tonePresets = [
+		'Santai Gaul Gen Z',
+		'Storytelling Curhat',
+		'Informatif & To-The-Point',
+		'Spill Racun FOMO'
+	]
+	let selectedTone = 'Santai Gaul Gen Z'
+	let customTone = ''
 
 	const quickTopics = [
 		'🔥 Racun Shopee',
@@ -25,6 +31,33 @@
 		'🏠 Spill Kamar Estetik',
 		'☕ Relatable Work Life'
 	]
+
+	// Single Product (CPNT Mode) State
+	let affiliateUrl = ''
+	let productName = ''
+	let productDescription = ''
+	let promoInfo = ''
+	let postCount = 4
+	let selectedRules = ['C', 'P', 'N', 'T']
+	let selectedPresetId = ''
+
+	// Multi-Product (Listicle Mode) State
+	let products = [
+		{ productName: '', affiliateUrl: '', keyPoint: '' },
+		{ productName: '', affiliateUrl: '', keyPoint: '' }
+	]
+
+	function addProductItem() {
+		if (products.length < 6) {
+			products = [...products, { productName: '', affiliateUrl: '', keyPoint: '' }]
+		}
+	}
+
+	function removeProductItem(index) {
+		if (products.length > 1) {
+			products = products.filter((_, i) => i !== index)
+		}
+	}
 
 	// Preview & Execution State
 	let posts = ['']
@@ -45,6 +78,7 @@
 			if (query.get('topic')) topic = query.get('topic')
 			if (query.get('product')) productName = query.get('product')
 			if (query.get('desc')) productDescription = query.get('desc')
+			if (query.get('mode') === 'listicle') mode = 'listicle'
 		}
 
 		// Set default schedule time to 15 minutes from now in local timezone format YYYY-MM-DDTHH:MM
@@ -71,52 +105,92 @@
 		errorMessage = ''
 		successMessage = ''
 
-		if (!affiliateUrl.trim()) {
-			errorMessage = 'Link Shopee Affiliate wajib diisi.'
-			return
-		}
-		if (!productName.trim()) {
-			errorMessage = 'Nama produk wajib diisi.'
-			return
+		const effectiveTone = customTone.trim() || selectedTone
+
+		if (mode === 'cpnt') {
+			if (!affiliateUrl.trim()) {
+				errorMessage = 'Link Shopee Affiliate wajib diisi.'
+				return
+			}
+			if (!productName.trim()) {
+				errorMessage = 'Nama produk wajib diisi.'
+				return
+			}
+		} else {
+			// Listicle Mode validation
+			const filledProducts = products.filter(p => p.productName.trim() && p.affiliateUrl.trim())
+			if (filledProducts.length === 0) {
+				errorMessage = 'Minimal 1 produk harus diisi lengkap (Nama Produk & Link Shopee).'
+				return
+			}
 		}
 
 		isGenerating = true
 		try {
-			// 1. Generate CPNT Copywriting
-			const cpntPromise = aiApi.generateCPNT({
-				affiliate_url: affiliateUrl,
-				product_name: productName,
-				product_description: productDescription,
-				promo_info: promoInfo,
-				topic: topic.trim(),
-				post_count: postCount,
-				selected_rules: selectedRules,
-				preset_rule_id: selectedPresetId
-			})
+			let payload = {}
+			let mainProductName = productName
+
+			if (mode === 'cpnt') {
+				payload = {
+					mode: 'cpnt',
+					affiliate_url: affiliateUrl.trim(),
+					product_name: productName.trim(),
+					product_description: productDescription.trim(),
+					promo_info: promoInfo.trim(),
+					topic: topic.trim(),
+					tone: effectiveTone,
+					post_count: postCount,
+					selected_rules: selectedRules,
+					preset_rule_id: selectedPresetId
+				}
+			} else {
+				const validProducts = products
+					.filter(p => p.productName.trim() && p.affiliateUrl.trim())
+					.map(p => ({
+						product_name: p.productName.trim(),
+						affiliate_url: p.affiliateUrl.trim(),
+						key_point: p.keyPoint.trim()
+					}))
+
+				mainProductName = validProducts[0]?.product_name || topic || 'Kompilasi Produk'
+				payload = {
+					mode: 'listicle',
+					topic: topic.trim(),
+					tone: effectiveTone,
+					products: validProducts
+				}
+			}
+
+			// 1. Generate Copywriting
+			const copyPromise = aiApi.generateCPNT(payload)
 
 			// 2. Generate Image if toggle is active
 			let imgPromise = null
 			if (generateImageAi) {
+				const imgPrompt = mode === 'listicle'
+					? `Aesthetic minimalist flatlay photography representing ${topic || 'curated lifestyle products'}`
+					: `Commercial product photography of ${mainProductName}. ${productDescription}`
+
 				imgPromise = aiApi.generateImage({
-					product_name: productName,
-					prompt: `Commercial product photography of ${productName}. ${productDescription}`
+					product_name: mainProductName,
+					prompt: imgPrompt
 				})
 			}
 
-			const [cpntRes, imgRes] = await Promise.all([
-				cpntPromise,
+			const [copyRes, imgRes] = await Promise.all([
+				copyPromise,
 				imgPromise
 			])
 
-			if (cpntRes && cpntRes.posts && cpntRes.posts.length > 0) {
-				posts = cpntRes.posts
+			if (copyRes && copyRes.posts && copyRes.posts.length > 0) {
+				posts = copyRes.posts
 			}
 
 			if (imgRes && imgRes.media_url) {
 				mediaUrl = imgRes.media_url
 			}
 
-			successMessage = 'Utas berhasil di-generate! Anda bisa mengedit teks langsung di pratinjau.'
+			successMessage = 'Utas berhasil di-generate! Anda bisa mengedit teks langsung di panel pratinjau.'
 		} catch (err) {
 			errorMessage = err.message || 'Gagal menghasilkan konten dengan AI.'
 		} finally {
@@ -132,8 +206,25 @@
 			errorMessage = 'Pilih akun Meta Threads tujuan terlebih dahulu.'
 			return
 		}
-		if (!affiliateUrl.trim()) {
-			errorMessage = 'Link Shopee Affiliate wajib diisi.'
+
+		let mainAffiliateUrl = ''
+		if (mode === 'cpnt') {
+			if (!affiliateUrl.trim()) {
+				errorMessage = 'Link Shopee Affiliate wajib diisi.'
+				return
+			}
+			mainAffiliateUrl = affiliateUrl.trim()
+		} else {
+			const valid = products.find(p => p.affiliateUrl.trim())
+			if (!valid) {
+				errorMessage = 'Minimal harus ada 1 link Shopee Affiliate produk.'
+				return
+			}
+			mainAffiliateUrl = valid.affiliateUrl.trim()
+		}
+
+		if (posts.every(p => !p.trim())) {
+			errorMessage = 'Konten utas tidak boleh kosong.'
 			return
 		}
 
@@ -147,21 +238,25 @@
 		try {
 			await postsApi.create({
 				threads_account_id: selectedAccountId,
-				affiliate_url: affiliateUrl,
+				affiliate_url: mainAffiliateUrl,
 				post_count: posts.length,
-				applied_rules: selectedRules,
+				applied_rules: mode === 'cpnt' ? selectedRules : ['Listicle'],
 				thread_payload: posts,
 				media_url: mediaUrl || null,
 				topic: topic.trim() || null,
 				scheduled_at: scheduleDate.toISOString()
 			})
 
-			successMessage = 'Utas berhasil dijadwalkan masuk ke dalam antrean!'
+			successMessage = 'Utas berhasil dijadwalkan masuk ke antrean!'
 			// Reset inputs
 			affiliateUrl = ''
 			productName = ''
 			productDescription = ''
 			promoInfo = ''
+			products = [
+				{ productName: '', affiliateUrl: '', keyPoint: '' },
+				{ productName: '', affiliateUrl: '', keyPoint: '' }
+			]
 			posts = ['']
 			mediaUrl = ''
 		} catch (err) {
@@ -178,9 +273,30 @@
 
 <div class="max-w-7xl mx-auto p-4 md:p-8">
 	<!-- Page Header -->
-	<div class="flex flex-col gap-1 mb-8">
-		<h1 class="text-[20px] font-bold tracking-tight text-text-primary">Composer Utas CPNT</h1>
-		<p class="text-[14px] text-text-secondary">Buat dan jadwalkan utas Shopee Affiliate dengan formula konversi CPNT ke Meta Threads</p>
+	<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+		<div class="flex flex-col gap-1">
+			<h1 class="text-[22px] font-bold tracking-tight text-text-primary">Composer Utas Threads</h1>
+			<p class="text-[14px] text-text-secondary">Rancang dan jadwalkan utas promosi Shopee Affiliate ke Meta Threads secara otomatis</p>
+		</div>
+
+		<!-- Mode Switcher Tabs -->
+		<div class="inline-flex p-1 rounded-xl bg-bg-secondary border border-hairline self-start sm:self-auto">
+			<button
+				type="button"
+				on:click={() => mode = 'cpnt'}
+				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all {mode === 'cpnt' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+			>
+				Formula CPNT (1 Produk)
+			</button>
+			<button
+				type="button"
+				on:click={() => mode = 'listicle'}
+				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all flex items-center gap-1.5 {mode === 'listicle' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+			>
+				<span>Rekomendasi Berantai (Multi-Produk)</span>
+				<span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-accent-primary text-bg-primary">Baru</span>
+			</button>
+		</div>
 	</div>
 
 	<!-- Alert Messages -->
@@ -202,20 +318,25 @@
 	<div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 		<!-- Left Column: Input Form (7 cols) -->
 		<div class="lg:col-span-7 flex flex-col gap-6">
-			<!-- Product & Link Form Section -->
+			<!-- Section 1: Product & Hook Data -->
 			<div class="p-6 rounded-2xl border border-hairline bg-bg-primary flex flex-col gap-5">
 				<div class="flex items-center justify-between pb-3 border-b border-hairline">
-					<span class="text-[15px] font-bold text-text-primary">1. Data Produk Shopee</span>
+					<span class="text-[15px] font-bold text-text-primary">
+						{mode === 'cpnt' ? '1. Data Produk Shopee' : '1. Topik & Daftar Produk Kompilasi'}
+					</span>
+					<span class="text-[12px] font-mono text-text-muted">
+						{mode === 'cpnt' ? 'Mode Single Story' : `Mode Listicle (${products.length} Produk)`}
+					</span>
 				</div>
 
-				<!-- Topic / Viral Hook Angle -->
+				<!-- Topic / Viral Hook Angle (Common in both modes) -->
 				<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
 					<div class="flex items-center justify-between">
 						<label for="comp-topic" class="text-[13px] font-semibold text-text-primary flex items-center gap-1.5">
 							<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-accent-primary text-bg-primary">
-								Tren
+								Topik
 							</span>
-							<span>Topik / Sudut Pandang Viral (Opsional)</span>
+							<span>{mode === 'listicle' ? 'Topik / Judul Utas Rekomendasi (Wajib di Listicle)' : 'Sudut Pandang Tren / Hook (Opsional)'}</span>
 						</label>
 						<a href="/trends" class="text-[11px] font-medium text-text-secondary hover:text-text-primary underline">
 							Jelajahi Tren &rarr;
@@ -225,7 +346,7 @@
 						id="comp-topic"
 						type="text"
 						bind:value={topic}
-						placeholder="Pilih cepat di bawah atau ketik topik (contoh: 'Drama Sunscreen Pilling')..."
+						placeholder={mode === 'listicle' ? 'Contoh: Rekomendasi skincare untuk kamu yang ingin tampil maksimal...' : 'Pilih cepat di bawah atau ketik topik (contoh: Drama Sunscreen Pilling)...'}
 						class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
 					/>
 					<!-- Quick Chips -->
@@ -252,56 +373,161 @@
 					</div>
 				</div>
 
-				<!-- Shopee Affiliate URL -->
-				<div class="flex flex-col gap-1.5">
-					<label for="comp-aff-url" class="text-[13px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+				<!-- Tone / Gaya Bahasa Selector (Common in both modes) -->
+				<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
+					<span class="text-[13px] font-semibold text-text-primary">
+						Gaya Bahasa / Tone Tulisan
+					</span>
+					<div class="flex flex-wrap items-center gap-1.5">
+						{#each tonePresets as tPreset}
+							<button
+								type="button"
+								on:click={() => { selectedTone = tPreset; customTone = ''; }}
+								class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors {selectedTone === tPreset && !customTone ? 'bg-accent-primary text-bg-primary font-semibold' : 'bg-bg-primary text-text-secondary border border-hairline hover:text-text-primary hover:border-border-strong'}"
+							>
+								{tPreset}
+							</button>
+						{/each}
+					</div>
 					<input
-						id="comp-aff-url"
-						type="url"
-						bind:value={affiliateUrl}
-						placeholder="https://shope.ee/..."
-						class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
-					/>
-				</div>
-
-				<!-- Product Name -->
-				<div class="flex flex-col gap-1.5">
-					<label for="comp-prod-name" class="text-[13px] font-medium text-text-secondary">Nama Produk (Wajib)</label>
-					<input
-						id="comp-prod-name"
 						type="text"
-						bind:value={productName}
-						placeholder="Contoh: Sabun Cuci Muka Anti Jerawat Salicylic Acid"
-						class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+						bind:value={customTone}
+						placeholder="Atau ketik gaya bahasa kustom (contoh: 'gaya savage humoris', 'bahasa dokter akrab')..."
+						class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2 text-[12px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors mt-1"
 					/>
 				</div>
 
-				<!-- Product Description -->
-				<div class="flex flex-col gap-1.5">
-					<label for="comp-prod-desc" class="text-[13px] font-medium text-text-secondary">Deskripsi & Masalah yang Diselesaikan (Opsional)</label>
-					<textarea
-						id="comp-prod-desc"
-						bind:value={productDescription}
-						placeholder="Poin penting manfaat produk, bahan aktif, atau masalah utama yang diselesaikan..."
-						rows="2"
-						class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors resize-none"
-					></textarea>
-				</div>
+				{#if mode === 'cpnt'}
+					<!-- ================= MODE 1: SINGLE PRODUCT CPNT ================= -->
+					<!-- Shopee Affiliate URL -->
+					<div class="flex flex-col gap-1.5">
+						<label for="comp-aff-url" class="text-[13px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+						<input
+							id="comp-aff-url"
+							type="url"
+							bind:value={affiliateUrl}
+							placeholder="https://shope.ee/..."
+							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+						/>
+					</div>
 
-				<!-- Promo Info & Expiry -->
-				<div class="flex flex-col gap-1.5">
-					<label for="comp-promo-info" class="text-[13px] font-medium text-text-secondary">Info Promo & Urgensi Batas Waktu (Opsional)</label>
-					<input
-						id="comp-promo-info"
-						type="text"
-						bind:value={promoInfo}
-						placeholder="Contoh: Diskon 40% dari 120rb jadi 72rb khusus malam ini sampai jam 23.59"
-						class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
-					/>
-				</div>
+					<!-- Product Name -->
+					<div class="flex flex-col gap-1.5">
+						<label for="comp-prod-name" class="text-[13px] font-medium text-text-secondary">Nama Produk (Wajib)</label>
+						<input
+							id="comp-prod-name"
+							type="text"
+							bind:value={productName}
+							placeholder="Contoh: Sabun Cuci Muka Anti Jerawat Salicylic Acid"
+							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+						/>
+					</div>
+
+					<!-- Product Description -->
+					<div class="flex flex-col gap-1.5">
+						<label for="comp-prod-desc" class="text-[13px] font-medium text-text-secondary">Deskripsi & Masalah yang Diselesaikan (Opsional)</label>
+						<textarea
+							id="comp-prod-desc"
+							bind:value={productDescription}
+							placeholder="Poin penting manfaat produk, bahan aktif, atau masalah utama yang diselesaikan..."
+							rows="2"
+							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors resize-none"
+						></textarea>
+					</div>
+
+					<!-- Promo Info & Expiry -->
+					<div class="flex flex-col gap-1.5">
+						<label for="comp-promo-info" class="text-[13px] font-medium text-text-secondary">Info Promo & Urgensi Batas Waktu (Opsional)</label>
+						<input
+							id="comp-promo-info"
+							type="text"
+							bind:value={promoInfo}
+							placeholder="Contoh: Diskon 40% dari 120rb jadi 72rb khusus malam ini sampai jam 23.59"
+							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+						/>
+					</div>
+				{:else}
+					<!-- ================= MODE 2: MULTI-PRODUCT LISTICLE ================= -->
+					<div class="flex flex-col gap-4">
+						<div class="flex items-center justify-between">
+							<span class="text-[13px] font-semibold text-text-primary">Daftar Produk Rekomendasi</span>
+							<span class="text-[12px] text-text-muted">Post awal = Hook Topik, Post berikutnya = 1 Post per Produk</span>
+						</div>
+
+						{#each products as item, idx}
+							<div class="p-4 rounded-xl border border-hairline bg-bg-secondary/30 flex flex-col gap-3 relative">
+								<div class="flex items-center justify-between">
+									<span class="text-[12px] font-mono font-bold text-text-primary flex items-center gap-1.5">
+										<span class="w-5 h-5 rounded-full bg-accent-primary text-bg-primary flex items-center justify-center text-[10px]">
+											{idx + 1}
+										</span>
+										<span>Produk #{idx + 1}</span>
+									</span>
+									{#if products.length > 1}
+										<button
+											type="button"
+											on:click={() => removeProductItem(idx)}
+											class="text-[11px] text-text-muted hover:text-status-danger transition-colors p-1"
+											title="Hapus produk ini"
+										>
+											✕ Hapus
+										</button>
+									{/if}
+								</div>
+
+								<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+									<div class="flex flex-col gap-1">
+										<label for={"prod-name-" + idx} class="text-[12px] font-medium text-text-secondary">Nama Produk (Wajib)</label>
+										<input
+											id={"prod-name-" + idx}
+											type="text"
+											bind:value={item.productName}
+											placeholder="Contoh: Toner Centella Asiatica"
+											class="w-full bg-bg-primary border border-hairline rounded-xl px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+										/>
+									</div>
+									<div class="flex flex-col gap-1">
+										<label for={"prod-aff-" + idx} class="text-[12px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+										<input
+											id={"prod-aff-" + idx}
+											type="url"
+											bind:value={item.affiliateUrl}
+											placeholder="https://shope.ee/..."
+											class="w-full bg-bg-primary border border-hairline rounded-xl px-3 py-2 text-[13px] font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+										/>
+									</div>
+								</div>
+
+								<div class="flex flex-col gap-1">
+									<label for={"prod-key-" + idx} class="text-[12px] font-medium text-text-secondary">Keunggulan / Alasan Kenapa Produk Ini Bagus (Opsional)</label>
+									<input
+										id={"prod-key-" + idx}
+										type="text"
+										bind:value={item.keyPoint}
+										placeholder="Contoh: Menenangkan kemerahan dalam semalam, tekstur cair cepat meresap..."
+										class="w-full bg-bg-primary border border-hairline rounded-xl px-3 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+									/>
+								</div>
+							</div>
+						{/each}
+
+						{#if products.length < 6}
+							<button
+								type="button"
+								on:click={addProductItem}
+								class="py-2.5 px-4 rounded-xl border border-dashed border-border-strong hover:border-text-primary bg-bg-secondary/20 hover:bg-bg-secondary text-[13px] font-medium text-text-primary transition-all flex items-center justify-center gap-2"
+							>
+								<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<path d="M12 5v14M5 12h14" />
+								</svg>
+								<span>Tambah Produk #{products.length + 1} (Maks. 6)</span>
+							</button>
+						{/if}
+					</div>
+				{/if}
 			</div>
 
-			<!-- Target Account & Settings Section -->
+			<!-- Section 2: Target Account & Settings -->
 			<div class="p-6 rounded-2xl border border-hairline bg-bg-primary flex flex-col gap-5">
 				<div class="flex items-center justify-between pb-3 border-b border-hairline">
 					<span class="text-[15px] font-bold text-text-primary">2. Akun & Jadwal Posting</span>
@@ -328,19 +554,23 @@
 					{/if}
 				</div>
 
-				<!-- Rule Selector Component -->
-				<RuleSelector
-					bind:postCount={postCount}
-					bind:selectedRules={selectedRules}
-					bind:selectedPresetId={selectedPresetId}
-					{rulesPresets}
-				/>
+				<!-- Rule Selector Component (only for CPNT mode) -->
+				{#if mode === 'cpnt'}
+					<RuleSelector
+						bind:postCount={postCount}
+						bind:selectedRules={selectedRules}
+						bind:selectedPresetId={selectedPresetId}
+						{rulesPresets}
+					/>
+				{/if}
 
-				<!-- Toggle AI Product Image -->
+				<!-- Toggle AI Product Cover Image -->
 				<div class="flex items-center justify-between pt-4 border-t border-hairline">
 					<div class="flex flex-col">
-						<span class="text-[13px] font-semibold text-text-primary">Generate Foto Produk AI</span>
-						<span class="text-[12px] text-text-muted">Hasilkan visual produk clean untuk post pertama</span>
+						<span class="text-[13px] font-semibold text-text-primary">Generate Gambar Sampul AI</span>
+						<span class="text-[12px] text-text-muted">
+							{mode === 'listicle' ? 'Hasilkan gambar visual tema estetis untuk post pembuka (Post 1)' : 'Hasilkan visual produk clean untuk post pertama'}
+						</span>
 					</div>
 					<button
 						type="button"
@@ -367,7 +597,7 @@
 				<button
 					type="button"
 					on:click={handleGenerateAI}
-					disabled={isGenerating || !affiliateUrl.trim() || !productName.trim()}
+					disabled={isGenerating || (mode === 'cpnt' && (!affiliateUrl.trim() || !productName.trim())) || (mode === 'listicle' && products.every(p => !p.productName.trim() || !p.affiliateUrl.trim()))}
 					class="w-full py-3 px-5 mt-2 rounded-full font-semibold text-[14px] transition-all flex items-center justify-center gap-2 border border-hairline bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong disabled:opacity-50 disabled:cursor-not-allowed"
 				>
 					{#if isGenerating}
@@ -375,12 +605,12 @@
 							<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
 							<path d="M12 2a10 10 0 0 1 10 10" />
 						</svg>
-						<span>Menghasilkan Konten Formula CPNT...</span>
+						<span>Menghasilkan Utas dengan AI...</span>
 					{:else}
 						<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
 						</svg>
-						<span>Generate Utas dengan AI CPNT</span>
+						<span>{mode === 'listicle' ? 'Generate Utas Rekomendasi Berantai' : 'Generate Utas dengan AI CPNT'}</span>
 					{/if}
 				</button>
 			</div>

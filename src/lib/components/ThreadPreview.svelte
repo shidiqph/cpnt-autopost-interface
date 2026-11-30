@@ -10,7 +10,7 @@
 	$: isEmpty = posts.every(p => !(p || '').trim())
 
 	function addPost() {
-		if (posts.length < 4) {
+		if (posts.length < 10) {
 			posts = [...posts, '']
 		}
 	}
@@ -44,7 +44,7 @@
 				{posts.length} {posts.length > 1 ? 'posts' : 'post'}
 			</span>
 		</div>
-		{#if posts.length < 4}
+		{#if posts.length < 10}
 			<button
 				type="button"
 				on:click={addPost}
