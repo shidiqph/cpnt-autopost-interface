@@ -46,6 +46,11 @@ export const authApi = {
 // Accounts API
 export const accountsApi = {
 	list: () => request('/api/v1/accounts'),
+	updateSlots: (id, slots) =>
+		request(`/api/v1/accounts/${id}/slots`, {
+			method: 'PUT',
+			body: JSON.stringify({ slots })
+		}),
 	disconnect: (id) =>
 		request(`/api/v1/accounts/${id}`, {
 			method: 'DELETE'

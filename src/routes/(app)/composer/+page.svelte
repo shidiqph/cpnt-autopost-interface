@@ -47,6 +47,7 @@
 	let topic = ''
 	let topicDescription = ''
 	let selectedAccountId = ''
+	$: selectedAccount = accounts.find(a => a.id === selectedAccountId)
 	let generateImageAi = false
 	let scheduledTime = ''
 
@@ -1003,6 +1004,14 @@
 							<span class="text-[11px] text-text-muted leading-relaxed">
 								Setiap link akan otomatis di-fetch informasinya, dibuatkan utas CPNT berkualitas tinggi, dan disebar ke jadwal kosong (auto-slot) tanpa tabrakan jadwal.
 							</span>
+							{#if selectedAccount && selectedAccount.posting_slots && selectedAccount.posting_slots.length > 0}
+								<div class="p-2.5 rounded-xl border border-hairline bg-bg-primary flex items-center justify-between text-[11px]">
+									<span class="text-text-secondary truncate">
+										Jam tayang @{selectedAccount.username}: <strong class="text-text-primary font-mono">{selectedAccount.posting_slots.join(', ')} WIB</strong>
+									</span>
+									<a href="/accounts" class="text-text-primary underline font-medium ml-2 shrink-0">Ubah</a>
+								</div>
+							{/if}
 						</div>
 
 						<button
@@ -1126,6 +1135,12 @@
 								<option value={acc.id}>@{acc.username}</option>
 							{/each}
 						</select>
+						{#if selectedAccount && selectedAccount.posting_slots && selectedAccount.posting_slots.length > 0}
+							<div class="flex items-center justify-between text-[11px] text-text-muted mt-0.5 px-0.5">
+								<span class="truncate">Preset jam tayang: <strong class="text-text-primary font-mono">{selectedAccount.posting_slots.join(', ')} WIB</strong></span>
+								<a href="/accounts" class="text-text-secondary hover:text-text-primary underline ml-2 shrink-0">Kelola</a>
+							</div>
+						{/if}
 					{/if}
 				</div>
 
@@ -1265,15 +1280,22 @@
 				<!-- Schedule Time Picker with Smart Auto-Slot -->
 				<div class="flex flex-col gap-2 pt-4 border-t border-hairline">
 					<div class="flex items-center justify-between">
-						<label for="comp-schedule-time" class="text-[13px] font-medium text-text-secondary">
-							Waktu Publikasi Utas
-						</label>
+						<div class="flex items-center gap-1.5">
+							<label for="comp-schedule-time" class="text-[13px] font-medium text-text-secondary">
+								Waktu Publikasi Utas
+							</label>
+							{#if selectedAccount?.posting_slots}
+								<span class="text-[10px] px-1.5 py-0.5 rounded bg-bg-secondary text-text-muted border border-hairline font-mono" title="Preset jam tayang akun terpilih">
+									{selectedAccount.posting_slots.length} slot/hari
+								</span>
+							{/if}
+						</div>
 						<button
 							type="button"
 							on:click={handleApplyNextSlot}
 							disabled={isLoadingSlot || !selectedAccountId}
 							class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-hairline bg-bg-secondary hover:bg-bg-hover text-text-primary transition-all flex items-center gap-1.5 disabled:opacity-50"
-							title="Cari slot jam tayang kosong berikutnya yang tidak bertabrakan"
+							title="Cari slot jam tayang kosong berikutnya dari preset akun ini"
 						>
 							{#if isLoadingSlot}
 								<svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
