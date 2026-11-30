@@ -155,6 +155,8 @@
 				mainProductName = validProducts[0]?.product_name || topic || 'Kompilasi Produk'
 				payload = {
 					mode: 'listicle',
+					affiliate_url: validProducts[0]?.affiliate_url || '',
+					product_name: mainProductName,
 					topic: topic.trim(),
 					tone: effectiveTone,
 					products: validProducts
