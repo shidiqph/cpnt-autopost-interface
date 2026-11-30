@@ -1,4 +1,4 @@
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8080'
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:8080').replace(/\/$/, '')
 
 /** @type {import('./$types').RequestHandler} */
 export async function fallback({ request, url, params }) {
@@ -13,11 +13,19 @@ export async function fallback({ request, url, params }) {
 		body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
 	}
 
-	const response = await fetch(targetUrl, fetchOptions)
+	try {
+		const response = await fetch(targetUrl, fetchOptions)
 
-	return new Response(response.body, {
-		status: response.status,
-		statusText: response.statusText,
-		headers: response.headers
-	})
+		return new Response(response.body, {
+			status: response.status,
+			statusText: response.statusText,
+			headers: response.headers
+		})
+	} catch (err) {
+		console.error('API proxy error to', targetUrl, err)
+		return new Response(JSON.stringify({ error: 'Backend unreachable: ' + err.message }), {
+			status: 502,
+			headers: { 'Content-Type': 'application/json' }
+		})
+	}
 }

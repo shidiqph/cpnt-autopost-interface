@@ -1,11 +1,17 @@
 import { redirect } from '@sveltejs/kit'
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8080'
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:8080').replace(/\/$/, '')
 
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
-	const token = event.cookies.get('threads_auth_token')
 	const path = event.url.pathname
+
+	// Never intercept API routes or uploaded assets
+	if (path.startsWith('/api') || path.startsWith('/uploads')) {
+		return await resolve(event)
+	}
+
+	const token = event.cookies.get('threads_auth_token')
 
 	// Verify session with Go backend if token exists
 	let user = null
