@@ -74,7 +74,7 @@
 		<!-- Nav Menu List -->
 		<nav class="flex flex-col gap-1.5">
 			{#each navItems as item}
-				{@const active = item.pathPattern.test($page.url.pathname)}
+				{@const active = item.pathPattern.test($page?.url?.pathname || '')}
 				<a
 					href={item.href}
 					class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-[14px] font-medium transition-colors {active ? 'bg-bg-hover text-text-primary font-semibold' : 'text-text-secondary hover:text-text-primary hover:bg-bg-hover'}"
@@ -167,7 +167,7 @@
 <!-- Mobile Fixed Bottom Navigation Bar -->
 <nav class="md:hidden fixed bottom-0 left-0 right-0 h-14 bg-bg-primary border-t border-hairline flex items-center justify-around px-2 z-50">
 	{#each navItems as item}
-		{@const active = item.pathPattern.test($page.url.pathname)}
+		{@const active = item.pathPattern.test($page?.url?.pathname || '')}
 		<a
 			href={item.href}
 			class="flex flex-col items-center justify-center p-2 rounded-lg transition-colors {active ? 'text-text-primary' : 'text-text-muted hover:text-text-secondary'}"

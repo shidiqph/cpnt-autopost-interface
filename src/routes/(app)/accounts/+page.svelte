@@ -10,7 +10,7 @@
 
 	onMount(() => {
 		// Check URL parameters from OAuth callback
-		const query = $page.url.searchParams
+		const query = $page?.url?.searchParams || new URLSearchParams()
 		if (query.get('connected') === 'success') {
 			const uname = query.get('username')
 			successMessage = uname
