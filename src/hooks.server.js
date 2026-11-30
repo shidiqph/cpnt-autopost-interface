@@ -6,8 +6,8 @@ const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:8080').replace
 export async function handle({ event, resolve }) {
 	const path = event.url.pathname
 
-	// Never intercept API routes or uploaded assets
-	if (path.startsWith('/api') || path.startsWith('/uploads')) {
+	// Never intercept API routes, health check, or uploaded assets
+	if (path.startsWith('/api') || path.startsWith('/uploads') || path === '/health') {
 		return await resolve(event)
 	}
 
