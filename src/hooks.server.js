@@ -32,7 +32,7 @@ export async function handle({ event, resolve }) {
 
 	event.locals.user = user
 
-	const isPublicRoute = path.startsWith('/login') || path.startsWith('/register') || path.startsWith('/privacy') || path.startsWith('/terms')
+	const isPublicRoute = path.startsWith('/login') || path.startsWith('/register') || path.startsWith('/privacy') || path.startsWith('/terms') || path === '/health'
 	const isAuthRoute = path.startsWith('/login') || path.startsWith('/register')
 
 	// Redirect unauthenticated user away from protected routes
