@@ -183,7 +183,9 @@
 	</main>
 
 	<!-- Page Bottom Footer -->
-	<footer class="w-full max-w-5xl flex items-center justify-center text-[12px] text-text-muted py-2">
-		<span>CPNT AutoPost © 2026 · Strict Monochrome</span>
+	<footer class="w-full max-w-5xl flex items-center justify-center gap-4 text-[12px] text-text-muted py-2">
+		<span>CPNT AutoPost © 2026</span>
+		<span>·</span>
+		<a href="/privacy" class="hover:underline">Privacy Policy</a>
 	</footer>
 </div>
