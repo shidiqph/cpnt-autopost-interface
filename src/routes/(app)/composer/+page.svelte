@@ -10,8 +10,38 @@
 	let fileInputRef = null
 	let isUploadingImage = false
 
-	// Mode State: 'cpnt' (1 Produk) | 'listicle' (Multi-Produk Berantai)
+	// Mode State: 'cpnt' (1 Produk) | 'listicle' (Multi-Produk Berantai) | 'bulk' (Bulk Import Auto-Slot)
 	let mode = 'cpnt'
+
+	// Voice Persona State
+	const personaOptions = [
+		{ id: 'gen_z', label: 'Santai Gaul Gen Z', desc: 'Slang organik anak muda, no-cap, relatable, ekspresif, anti-kaku' },
+		{ id: 'expert', label: 'Kurator / Edukator Ahli', desc: 'Fokus spesifikasi/kandungan aktif, edukasi objektif & berbasis data' },
+		{ id: 'budget_hunter', label: 'Hemat Cerdas / Budget Hunter', desc: 'Perbandingan harga, spill diskon & voucher promo, value for money' },
+		{ id: 'storyteller', label: 'Storyteller POV Personal', desc: 'Cerita masalah sebelum vs sesudah, pengalaman personal relate' },
+		{ id: 'custom', label: 'Kustom Persona...', desc: 'Ketik persona instruksi bebas (contoh: Dokter Tirta, Ade Setiawan)' }
+	]
+	let selectedPersona = 'gen_z'
+	let customPersona = ''
+
+	// Hook A/B Test State
+	let hookVariants = []
+	let isGeneratingHooks = false
+	let selectedHook = ''
+
+	// Smart Auto-Slot State
+	let isLoadingSlot = false
+	let autoSlotFormatted = ''
+
+	// Bulk Import State
+	let bulkLinksText = ''
+	let isBulkScheduling = false
+	let bulkProgressText = ''
+
+	$: parsedBulkLinks = bulkLinksText
+		.split('\n')
+		.map(l => l.trim())
+		.filter(l => l.startsWith('http://') || l.startsWith('https://'))
 
 	// Common State
 	let topic = ''
@@ -174,6 +204,91 @@
 		}
 	})
 
+	async function handleGenerateHooks() {
+		errorMessage = ''
+		const validTopicDesc = topicDescription.trim() || productDescription.trim() || topic.trim()
+		if (!validTopicDesc && !productName.trim()) {
+			errorMessage = 'Masukkan minimal Topik / Deskripsi atau Nama Produk untuk membuat variasi hook.'
+			return
+		}
+		isGeneratingHooks = true
+		try {
+			const res = await aiApi.generateHooks({
+				mode,
+				topic: topic.trim(),
+				topic_description: topicDescription.trim() || productDescription.trim(),
+				product_name: productName.trim(),
+				product_description: productDescription.trim(),
+				persona: selectedPersona,
+				custom_persona: customPersona.trim()
+			})
+			hookVariants = res.variants || []
+			if (hookVariants.length > 0) {
+				selectedHook = hookVariants[0].hook
+			}
+		} catch (err) {
+			errorMessage = err.message || 'Gagal menghasilkan variasi hook.'
+		} finally {
+			isGeneratingHooks = false
+		}
+	}
+
+	async function handleApplyNextSlot() {
+		if (!selectedAccountId) {
+			errorMessage = 'Pilih akun Threads tujuan terlebih dahulu.'
+			return
+		}
+		isLoadingSlot = true
+		try {
+			const res = await postsApi.nextSlots(selectedAccountId, 1)
+			if (res.slots && res.slots.length > 0) {
+				const s = res.slots[0]
+				const d = new Date(s.time)
+				const localISO = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+				scheduledTime = localISO
+				autoSlotFormatted = s.formatted
+				successMessage = `Slot otomatis terpasang: ${s.formatted}`
+			}
+		} catch (err) {
+			console.error('Failed to get next slot:', err)
+		} finally {
+			isLoadingSlot = false
+		}
+	}
+
+	async function handleBulkSchedule() {
+		if (parsedBulkLinks.length === 0) {
+			errorMessage = 'Masukkan minimal 1 link Shopee valid (diawali http:// atau https://).'
+			return
+		}
+		if (!selectedAccountId) {
+			errorMessage = 'Pilih akun Threads terlebih dahulu.'
+			return
+		}
+		isBulkScheduling = true
+		errorMessage = ''
+		successMessage = ''
+		bulkProgressText = `Sedang memproses & menjadwalkan ${parsedBulkLinks.length} produk ke antrean...`
+
+		try {
+			const items = parsedBulkLinks.map(url => ({ url }))
+			const res = await postsApi.bulkSchedule({
+				threads_account_id: selectedAccountId,
+				persona: selectedPersona,
+				custom_persona: customPersona.trim(),
+				topic: topic.trim(),
+				items
+			})
+			successMessage = res.message || `Berhasil menjadwalkan ${res.scheduled} postingan!`
+			bulkLinksText = ''
+		} catch (err) {
+			errorMessage = err.message || 'Gagal memproses bulk scheduling.'
+		} finally {
+			isBulkScheduling = false
+			bulkProgressText = ''
+		}
+	}
+
 	async function handleGenerateAI() {
 		errorMessage = ''
 		successMessage = ''
@@ -216,6 +331,9 @@
 					promo_info: promoInfo.trim(),
 					topic: topic.trim(),
 					tone: effectiveTone,
+					persona: selectedPersona,
+					custom_persona: customPersona.trim(),
+					selected_hook: selectedHook.trim(),
 					post_count: postCount,
 					selected_rules: selectedRules,
 					preset_rule_id: selectedPresetId
@@ -237,6 +355,9 @@
 					topic: topic.trim(),
 					topic_description: topicDescription.trim(),
 					tone: effectiveTone,
+					persona: selectedPersona,
+					custom_persona: customPersona.trim(),
+					selected_hook: selectedHook.trim(),
 					products: validProducts
 				}
 			}
@@ -374,7 +495,14 @@
 				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all flex items-center gap-1.5 {mode === 'listicle' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
 			>
 				<span>Rekomendasi Berantai (Multi-Produk)</span>
-				<span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-accent-primary text-bg-primary">Baru</span>
+			</button>
+			<button
+				type="button"
+				on:click={() => mode = 'bulk'}
+				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all flex items-center gap-1.5 {mode === 'bulk' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+			>
+				<span>Bulk Import (Auto-Slot)</span>
+				<span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-accent-primary text-bg-primary font-bold">Autopilot</span>
 			</button>
 		</div>
 	</div>
@@ -402,10 +530,10 @@
 			<div class="p-6 rounded-2xl border border-hairline bg-bg-primary flex flex-col gap-5">
 				<div class="flex items-center justify-between pb-3 border-b border-hairline">
 					<span class="text-[15px] font-bold text-text-primary">
-						{mode === 'cpnt' ? '1. Data Produk Shopee' : '1. Topik & Daftar Produk Kompilasi'}
+						{mode === 'cpnt' ? '1. Data Produk Shopee' : (mode === 'listicle' ? '1. Topik & Daftar Produk Kompilasi' : '1. Bulk Import Link Shopee')}
 					</span>
 					<span class="text-[12px] font-mono text-text-muted">
-						{mode === 'cpnt' ? 'Mode Single Story' : `Mode Listicle (${products.length} Produk)`}
+						{mode === 'cpnt' ? 'Mode Single Story' : (mode === 'listicle' ? `Mode Listicle (${products.length} Produk)` : 'Mode Bulk Autopilot')}
 					</span>
 				</div>
 
@@ -580,7 +708,7 @@
 							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
 						/>
 					</div>
-				{:else}
+				{:else if mode === 'listicle'}
 					<!-- ================= MODE 2: MULTI-PRODUCT LISTICLE ================= -->
 					<div class="flex flex-col gap-4">
 						<div class="flex items-center justify-between">
@@ -673,6 +801,124 @@
 							</button>
 						{/if}
 					</div>
+				{:else if mode === 'bulk'}
+					<!-- ================= MODE 3: BULK IMPORT AUTOPILOT ================= -->
+					<div class="flex flex-col gap-4">
+						<div class="flex flex-col gap-2">
+							<div class="flex items-center justify-between">
+								<label for="comp-bulk-links" class="text-[13px] font-semibold text-text-primary">
+									Daftar Link Shopee Affiliate (Maks. 15 Link)
+								</label>
+								<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-bg-secondary text-text-secondary border border-hairline">
+									{parsedBulkLinks.length} link terdeteksi
+								</span>
+							</div>
+							<textarea
+								id="comp-bulk-links"
+								bind:value={bulkLinksText}
+								rows="7"
+								placeholder={`Tempel link Shopee di sini, 1 link per baris:\nhttps://s.shopee.co.id/xxx\nhttps://s.shopee.co.id/yyy\nhttps://s.shopee.co.id/zzz`}
+								class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[13px] font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors resize-y"
+							></textarea>
+							<span class="text-[11px] text-text-muted leading-relaxed">
+								Setiap link akan otomatis di-fetch informasinya, dibuatkan utas CPNT berkualitas tinggi, dan disebar ke jadwal kosong (auto-slot) tanpa tabrakan jadwal.
+							</span>
+						</div>
+
+						<button
+							type="button"
+							on:click={handleBulkSchedule}
+							disabled={isBulkScheduling || parsedBulkLinks.length === 0 || !selectedAccountId}
+							class="w-full py-3.5 px-5 rounded-full font-bold text-[14px] transition-all flex items-center justify-center gap-2 border border-hairline bg-accent-primary text-bg-primary hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+						>
+							{#if isBulkScheduling}
+								<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+									<path d="M12 2a10 10 0 0 1 10 10" />
+								</svg>
+								<span>{bulkProgressText || 'Memproses & Menjadwalkan Massal...'}</span>
+							{:else}
+								<span>⚡ Jadwalkan {parsedBulkLinks.length} Utas Sekaligus ke Auto-Slot</span>
+							{/if}
+						</button>
+					</div>
+				{/if}
+
+				<!-- Hook A/B Variant Generator (Stop-Scroll Optimizer) -->
+				{#if mode !== 'bulk'}
+					<div class="flex flex-col gap-3 p-4 rounded-xl border border-hairline bg-bg-secondary/30 mt-2">
+						<div class="flex items-center justify-between">
+							<div class="flex flex-col">
+								<span class="text-[13px] font-semibold text-text-primary flex items-center gap-1.5">
+									<span>Hook A/B Test (Utas 1 Stop-Scroll)</span>
+									<span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-bg-primary text-text-secondary border border-hairline font-bold">
+										Optimasi CTR
+									</span>
+								</span>
+								<span class="text-[11px] text-text-muted">
+									Bandingkan 3 variasi sudut pandang kalimat pembuka untuk memicu audiens berhenti scrolling.
+								</span>
+							</div>
+							<button
+								type="button"
+								on:click={handleGenerateHooks}
+								disabled={isGeneratingHooks || (mode === 'cpnt' && !productName.trim()) || (mode === 'listicle' && !topicDescription.trim())}
+								class="px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-hairline bg-bg-primary hover:bg-bg-hover text-text-primary transition-all flex items-center gap-1.5 disabled:opacity-50 flex-shrink-0"
+							>
+								{#if isGeneratingHooks}
+									<svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+										<path d="M12 2a10 10 0 0 1 10 10" />
+									</svg>
+									<span>Mencari...</span>
+								{:else}
+									<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+									</svg>
+									<span>Cari 3 Variasi Hook</span>
+								{/if}
+							</button>
+						</div>
+
+						{#if hookVariants.length > 0}
+							<div class="grid grid-cols-1 gap-2 pt-1">
+								{#each hookVariants as variant}
+									<button
+										type="button"
+										on:click={() => selectedHook = variant.hook}
+										class="p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5 {selectedHook === variant.hook ? 'bg-bg-primary border-border-strong ring-1 ring-border-strong' : 'bg-bg-primary/50 border-hairline hover:border-border-strong/60'}"
+									>
+										<div class="flex items-center justify-between">
+											<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase {selectedHook === variant.hook ? 'bg-accent-primary text-bg-primary' : 'bg-bg-secondary text-text-secondary border border-hairline'}">
+												{variant.label}
+											</span>
+											{#if selectedHook === variant.hook}
+												<span class="text-[11px] font-bold text-text-primary flex items-center gap-1">
+													✓ Terpilih untuk Utas 1
+												</span>
+											{/if}
+										</div>
+										<p class="text-[12px] text-text-primary leading-relaxed font-sans">
+											{variant.hook}
+										</p>
+									</button>
+								{/each}
+							</div>
+						{/if}
+
+						{#if selectedHook}
+							<div class="flex items-center justify-between pt-1 text-[11px]">
+								<span class="text-text-muted truncate">Utas 1 akan menggunakan hook di atas saat di-generate.</span>
+								<button
+									type="button"
+									on:click={() => selectedHook = ''}
+									class="text-text-muted hover:text-status-danger underline flex-shrink-0"
+								>
+									Reset Hook
+								</button>
+							</div>
+						{/if}
+					</div>
 				{/if}
 			</div>
 
@@ -700,6 +946,34 @@
 								<option value={acc.id}>@{acc.username}</option>
 							{/each}
 						</select>
+					{/if}
+				</div>
+
+				<!-- Voice Persona Selector -->
+				<div class="flex flex-col gap-2 pt-2 border-t border-hairline">
+					<div class="flex items-center justify-between">
+						<span class="text-[13px] font-semibold text-text-primary">Voice Persona (Karakter Gaya Bahasa)</span>
+						<span class="text-[11px] text-text-muted">Anti-Robotik & Natural</span>
+					</div>
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+						{#each personaOptions as persona}
+							<button
+								type="button"
+								on:click={() => selectedPersona = persona.id}
+								class="p-2.5 rounded-xl border text-left transition-all flex flex-col gap-0.5 {selectedPersona === persona.id ? 'bg-bg-secondary border-border-strong ring-1 ring-border-strong' : 'bg-bg-primary border-hairline hover:border-border-strong/60'}"
+							>
+								<span class="text-[12px] font-bold text-text-primary">{persona.label}</span>
+								<span class="text-[11px] text-text-muted line-clamp-1">{persona.desc}</span>
+							</button>
+						{/each}
+					</div>
+					{#if selectedPersona === 'custom'}
+						<input
+							type="text"
+							bind:value={customPersona}
+							placeholder="Instruksi persona kustom (contoh: Gaya Dokter Tirta yang edukatif & tegas, atau gaya Ade Setiawan)..."
+							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors mt-1"
+						/>
 					{/if}
 				</div>
 
@@ -808,37 +1082,68 @@
 					</div>
 				</div>
 
-				<!-- Schedule Time Picker -->
-				<div class="flex flex-col gap-1.5 pt-4 border-t border-hairline">
-					<label for="comp-schedule-time" class="text-[13px] font-medium text-text-secondary">Waktu Publikasi Utas</label>
+				<!-- Schedule Time Picker with Smart Auto-Slot -->
+				<div class="flex flex-col gap-2 pt-4 border-t border-hairline">
+					<div class="flex items-center justify-between">
+						<label for="comp-schedule-time" class="text-[13px] font-medium text-text-secondary">
+							Waktu Publikasi Utas
+						</label>
+						<button
+							type="button"
+							on:click={handleApplyNextSlot}
+							disabled={isLoadingSlot || !selectedAccountId}
+							class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-hairline bg-bg-secondary hover:bg-bg-hover text-text-primary transition-all flex items-center gap-1.5 disabled:opacity-50"
+							title="Cari slot jam tayang kosong berikutnya yang tidak bertabrakan"
+						>
+							{#if isLoadingSlot}
+								<svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+									<path d="M12 2a10 10 0 0 1 10 10" />
+								</svg>
+								<span>Mencari Slot...</span>
+							{:else}
+								<span>⚡ Auto-Slot Terdekat</span>
+							{/if}
+						</button>
+					</div>
+
 					<input
 						id="comp-schedule-time"
 						type="datetime-local"
 						bind:value={scheduledTime}
 						class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] font-mono text-text-primary focus:outline-none focus:border-border-strong transition-colors"
 					/>
+
+					{#if autoSlotFormatted}
+						<div class="flex items-center gap-1.5 text-[11px] text-text-secondary">
+							<span class="w-1.5 h-1.5 rounded-full bg-accent-primary"></span>
+							<span>Slot otomatis: <strong>{autoSlotFormatted}</strong> (bebas tabrakan jadwal)</span>
+						</div>
+					{/if}
 				</div>
 
-				<!-- Generate with AI Action Button -->
-				<button
-					type="button"
-					on:click={handleGenerateAI}
-					disabled={isGenerating || (mode === 'cpnt' && (!affiliateUrl.trim() || !productName.trim())) || (mode === 'listicle' && (!topicDescription.trim() || products.every(p => !p.productName.trim() || !p.affiliateUrl.trim())))}
-					class="w-full py-3 px-5 mt-2 rounded-full font-semibold text-[14px] transition-all flex items-center justify-center gap-2 border border-hairline bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					{#if isGenerating}
-						<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-							<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
-							<path d="M12 2a10 10 0 0 1 10 10" />
-						</svg>
-						<span>Menghasilkan Utas dengan AI...</span>
-					{:else}
-						<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-							<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-						</svg>
-						<span>{mode === 'listicle' ? 'Generate Utas Rekomendasi Berantai' : 'Generate Utas dengan AI CPNT'}</span>
-					{/if}
-				</button>
+				<!-- Generate with AI Action Button (only for CPNT & Listicle) -->
+				{#if mode !== 'bulk'}
+					<button
+						type="button"
+						on:click={handleGenerateAI}
+						disabled={isGenerating || (mode === 'cpnt' && (!affiliateUrl.trim() || !productName.trim())) || (mode === 'listicle' && (!topicDescription.trim() || products.every(p => !p.productName.trim() || !p.affiliateUrl.trim())))}
+						class="w-full py-3 px-5 mt-2 rounded-full font-semibold text-[14px] transition-all flex items-center justify-center gap-2 border border-hairline bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong disabled:opacity-50 disabled:cursor-not-allowed"
+					>
+						{#if isGenerating}
+							<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+								<path d="M12 2a10 10 0 0 1 10 10" />
+							</svg>
+							<span>Menghasilkan Utas dengan AI...</span>
+						{:else}
+							<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+							</svg>
+							<span>{mode === 'listicle' ? 'Generate Utas Rekomendasi Berantai' : 'Generate Utas dengan AI CPNT'}</span>
+						{/if}
+					</button>
+				{/if}
 			</div>
 		</div>
 

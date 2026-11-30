@@ -90,6 +90,18 @@ export const postsApi = {
 	delete: (id) =>
 		request(`/api/v1/posts/${id}`, {
 			method: 'DELETE'
+		}),
+	nextSlots: (accountId = '', count = 1) => {
+		const params = new URLSearchParams()
+		if (accountId) params.set('account_id', accountId)
+		if (count) params.set('count', count.toString())
+		const qs = params.toString() ? `?${params.toString()}` : ''
+		return request(`/api/v1/posts/next-slots${qs}`)
+	},
+	bulkSchedule: (data) =>
+		request('/api/v1/posts/bulk-schedule', {
+			method: 'POST',
+			body: JSON.stringify(data)
 		})
 }
 
@@ -102,6 +114,11 @@ export const aiApi = {
 		}),
 	generateImage: (data) =>
 		request('/api/v1/ai/generate-image', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		}),
+	generateHooks: (data) =>
+		request('/api/v1/ai/hooks', {
 			method: 'POST',
 			body: JSON.stringify(data)
 		})
