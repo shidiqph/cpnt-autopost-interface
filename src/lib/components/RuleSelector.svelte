@@ -61,7 +61,7 @@
 				<button
 					type="button"
 					on:click={() => handlePostCountChange(count)}
-					class="py-1.5 text-[13px] font-semibold rounded-lg transition-all text-center {postCount === count ? 'bg-bg-primary text-text-primary shadow-sm border border-hairline' : 'text-text-muted hover:text-text-secondary'}"
+					class="py-1.5 text-[13px] font-semibold rounded-lg transition-all text-center {postCount === count ? 'bg-bg-primary text-text-primary shadow-sm border border-border-strong font-bold ring-1 ring-border-strong' : 'text-text-secondary hover:text-text-primary'}"
 				>
 					{count} {count === 1 ? 'Post' : 'Posts'}
 				</button>

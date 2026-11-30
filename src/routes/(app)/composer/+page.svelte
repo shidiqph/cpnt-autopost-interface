@@ -474,35 +474,113 @@
 
 <div class="max-w-7xl mx-auto p-4 md:p-8">
 	<!-- Page Header -->
-	<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-		<div class="flex flex-col gap-1">
-			<h1 class="text-[22px] font-bold tracking-tight text-text-primary">Composer Utas Threads</h1>
-			<p class="text-[14px] text-text-secondary">Rancang dan jadwalkan utas promosi Shopee Affiliate ke Meta Threads secara otomatis</p>
-		</div>
+	<div class="flex flex-col gap-1 mb-6">
+		<h1 class="text-[24px] font-bold tracking-tight text-text-primary">Composer Utas Threads</h1>
+		<p class="text-[14px] text-text-secondary">Rancang dan jadwalkan utas promosi Shopee Affiliate ke Meta Threads secara otomatis</p>
+	</div>
 
-		<!-- Mode Switcher Tabs -->
-		<div class="inline-flex p-1 rounded-xl bg-bg-secondary border border-hairline self-start sm:self-auto">
+	<!-- Mode Selector / Jenis Post Bar -->
+	<div class="mb-8">
+		<div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 p-1.5 bg-bg-secondary rounded-2xl border border-hairline">
+			<!-- Mode 1: Single CPNT -->
 			<button
 				type="button"
 				on:click={() => mode = 'cpnt'}
-				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all {mode === 'cpnt' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+				class="flex flex-col gap-1.5 p-3.5 rounded-xl text-left transition-all relative border {mode === 'cpnt' ? 'bg-bg-primary border-border-strong shadow-sm ring-1 ring-border-strong' : 'bg-transparent border-transparent hover:bg-bg-primary/40'}"
 			>
-				Formula CPNT (1 Produk)
+				<div class="flex items-center justify-between">
+					<div class="flex items-center gap-2">
+						<div class="w-7 h-7 rounded-lg flex items-center justify-center border {mode === 'cpnt' ? 'bg-bg-secondary text-text-primary border-border-strong' : 'bg-bg-secondary/60 text-text-secondary border-hairline'}">
+							<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M12 20h9"/>
+								<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+							</svg>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-[13px] font-bold text-text-primary">Single Produk</span>
+							<span class="text-[10px] font-mono uppercase text-text-muted">Formula CPNT</span>
+						</div>
+					</div>
+					{#if mode === 'cpnt'}
+						<span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-text-primary bg-bg-secondary px-2 py-0.5 rounded-md border border-hairline">
+							<span class="w-1.5 h-1.5 rounded-full bg-accent-primary"></span>
+							Aktif
+						</span>
+					{/if}
+				</div>
+				<p class="text-[11px] text-text-muted leading-relaxed pt-0.5">
+					1 Produk utama dengan alur Cerita (C), Masalah (P), Otoritas (N), dan Link Penjualan (T).
+				</p>
 			</button>
+
+			<!-- Mode 2: Listicle -->
 			<button
 				type="button"
 				on:click={() => mode = 'listicle'}
-				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all flex items-center gap-1.5 {mode === 'listicle' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+				class="flex flex-col gap-1.5 p-3.5 rounded-xl text-left transition-all relative border {mode === 'listicle' ? 'bg-bg-primary border-border-strong shadow-sm ring-1 ring-border-strong' : 'bg-transparent border-transparent hover:bg-bg-primary/40'}"
 			>
-				<span>Rekomendasi Berantai (Multi-Produk)</span>
+				<div class="flex items-center justify-between">
+					<div class="flex items-center gap-2">
+						<div class="w-7 h-7 rounded-lg flex items-center justify-center border {mode === 'listicle' ? 'bg-bg-secondary text-text-primary border-border-strong' : 'bg-bg-secondary/60 text-text-secondary border-hairline'}">
+							<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<line x1="8" y1="6" x2="21" y2="6"/>
+								<line x1="8" y1="12" x2="21" y2="12"/>
+								<line x1="8" y1="18" x2="21" y2="18"/>
+								<line x1="3" y1="6" x2="3.01" y2="6"/>
+								<line x1="3" y1="12" x2="3.01" y2="12"/>
+								<line x1="3" y1="18" x2="3.01" y2="18"/>
+							</svg>
+						</div>
+						<div class="flex flex-col">
+							<span class="text-[13px] font-bold text-text-primary">Rekomendasi Berantai</span>
+							<span class="text-[10px] font-mono uppercase text-text-muted">Multi-Produk Utas</span>
+						</div>
+					</div>
+					{#if mode === 'listicle'}
+						<span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-text-primary bg-bg-secondary px-2 py-0.5 rounded-md border border-hairline">
+							<span class="w-1.5 h-1.5 rounded-full bg-accent-primary"></span>
+							Aktif
+						</span>
+					{/if}
+				</div>
+				<p class="text-[11px] text-text-muted leading-relaxed pt-0.5">
+					Utas 1 Hook Kurasi (diakhiri 👇) diikuti 1 balasan terpisah untuk setiap produk & link Shopee.
+				</p>
 			</button>
+
+			<!-- Mode 3: Bulk Autopilot -->
 			<button
 				type="button"
 				on:click={() => mode = 'bulk'}
-				class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all flex items-center gap-1.5 {mode === 'bulk' ? 'bg-bg-primary text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}"
+				class="flex flex-col gap-1.5 p-3.5 rounded-xl text-left transition-all relative border {mode === 'bulk' ? 'bg-bg-primary border-border-strong shadow-sm ring-1 ring-border-strong' : 'bg-transparent border-transparent hover:bg-bg-primary/40'}"
 			>
-				<span>Bulk Import (Auto-Slot)</span>
-				<span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-accent-primary text-bg-primary font-bold">Autopilot</span>
+				<div class="flex items-center justify-between">
+					<div class="flex items-center gap-2">
+						<div class="w-7 h-7 rounded-lg flex items-center justify-center border {mode === 'bulk' ? 'bg-bg-secondary text-text-primary border-border-strong' : 'bg-bg-secondary/60 text-text-secondary border-hairline'}">
+							<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+							</svg>
+						</div>
+						<div class="flex flex-col">
+							<div class="flex items-center gap-1.5">
+								<span class="text-[13px] font-bold text-text-primary">Bulk Import</span>
+								<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase bg-accent-primary text-bg-primary">
+									Autopilot
+								</span>
+							</div>
+							<span class="text-[10px] font-mono uppercase text-text-muted">Jadwal Otomatis</span>
+						</div>
+					</div>
+					{#if mode === 'bulk'}
+						<span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-text-primary bg-bg-secondary px-2 py-0.5 rounded-md border border-hairline">
+							<span class="w-1.5 h-1.5 rounded-full bg-accent-primary"></span>
+							Aktif
+						</span>
+					{/if}
+				</div>
+				<p class="text-[11px] text-text-muted leading-relaxed pt-0.5">
+					Tempel daftar banyak link sekaligus, AI menyusun utas & menyebarkannya ke slot jam prima.
+				</p>
 			</button>
 		</div>
 	</div>
