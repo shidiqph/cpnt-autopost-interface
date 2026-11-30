@@ -180,6 +180,12 @@
 								{post.post_count} posts
 							</span>
 
+							{#if post.topic}
+								<span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-accent-primary text-bg-primary">
+									#{post.topic.replace(/^#/, '')}
+								</span>
+							{/if}
+
 							<!-- Status Badge -->
 							{#if post.status === 'published'}
 								<span class="text-[11px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-md bg-bg-secondary text-text-primary border border-hairline">

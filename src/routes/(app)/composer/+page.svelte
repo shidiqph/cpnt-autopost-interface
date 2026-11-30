@@ -9,12 +9,22 @@
 	let productName = ''
 	let productDescription = ''
 	let promoInfo = ''
+	let topic = ''
 	let selectedAccountId = ''
 	let selectedPresetId = ''
 	let postCount = 4
 	let selectedRules = ['C', 'P', 'N', 'T']
 	let generateImageAi = false
 	let scheduledTime = ''
+
+	const quickTopics = [
+		'🔥 Racun Shopee',
+		'⚡ Drama Skincare',
+		'💼 Setup WFH Minimalis',
+		'💄 OOTD Budget Anak Kos',
+		'🏠 Spill Kamar Estetik',
+		'☕ Relatable Work Life'
+	]
 
 	// Preview & Execution State
 	let posts = ['']
@@ -29,6 +39,14 @@
 	$: selectedAccount = accounts.find(a => a.id === selectedAccountId) || accounts[0] || null
 
 	onMount(async () => {
+		// Read prefilled query parameters from Trending Topics explorer
+		if (typeof window !== 'undefined') {
+			const query = new URLSearchParams(window.location.search)
+			if (query.get('topic')) topic = query.get('topic')
+			if (query.get('product')) productName = query.get('product')
+			if (query.get('desc')) productDescription = query.get('desc')
+		}
+
 		// Set default schedule time to 15 minutes from now in local timezone format YYYY-MM-DDTHH:MM
 		const now = new Date(Date.now() + 15 * 60 * 1000)
 		const localISO = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -70,6 +88,7 @@
 				product_name: productName,
 				product_description: productDescription,
 				promo_info: promoInfo,
+				topic: topic.trim(),
 				post_count: postCount,
 				selected_rules: selectedRules,
 				preset_rule_id: selectedPresetId
@@ -133,6 +152,7 @@
 				applied_rules: selectedRules,
 				thread_payload: posts,
 				media_url: mediaUrl || null,
+				topic: topic.trim() || null,
 				scheduled_at: scheduleDate.toISOString()
 			})
 
@@ -186,6 +206,50 @@
 			<div class="p-6 rounded-2xl border border-hairline bg-bg-primary flex flex-col gap-5">
 				<div class="flex items-center justify-between pb-3 border-b border-hairline">
 					<span class="text-[15px] font-bold text-text-primary">1. Data Produk Shopee</span>
+				</div>
+
+				<!-- Topic / Viral Hook Angle -->
+				<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
+					<div class="flex items-center justify-between">
+						<label for="comp-topic" class="text-[13px] font-semibold text-text-primary flex items-center gap-1.5">
+							<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-accent-primary text-bg-primary">
+								Tren
+							</span>
+							<span>Topik / Sudut Pandang Viral (Opsional)</span>
+						</label>
+						<a href="/trends" class="text-[11px] font-medium text-text-secondary hover:text-text-primary underline">
+							Jelajahi Tren &rarr;
+						</a>
+					</div>
+					<input
+						id="comp-topic"
+						type="text"
+						bind:value={topic}
+						placeholder="Pilih cepat di bawah atau ketik topik (contoh: 'Drama Sunscreen Pilling')..."
+						class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
+					/>
+					<!-- Quick Chips -->
+					<div class="flex flex-wrap items-center gap-1.5 pt-1">
+						{#each quickTopics as qTopic}
+							<button
+								type="button"
+								on:click={() => topic = qTopic}
+								class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors {topic === qTopic ? 'bg-accent-primary text-bg-primary font-semibold' : 'bg-bg-primary text-text-secondary border border-hairline hover:text-text-primary hover:border-border-strong'}"
+							>
+								{qTopic}
+							</button>
+						{/each}
+						{#if topic}
+							<button
+								type="button"
+								on:click={() => topic = ''}
+								class="text-[11px] text-text-muted hover:text-status-danger px-1.5 py-0.5"
+								title="Hapus topik"
+							>
+								✕ Hapus
+							</button>
+						{/if}
+					</div>
 				</div>
 
 				<!-- Shopee Affiliate URL -->

@@ -106,3 +106,14 @@ export const aiApi = {
 			body: JSON.stringify(data)
 		})
 }
+
+// Viral Trends API
+export const trendsApi = {
+	list: (category = '', query = '') => {
+		const params = new URLSearchParams()
+		if (category) params.set('category', category)
+		if (query) params.set('q', query)
+		const qs = params.toString() ? `?${params.toString()}` : ''
+		return request(`/api/v1/trends${qs}`)
+	}
+}
