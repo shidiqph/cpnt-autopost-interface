@@ -2,7 +2,13 @@
 	import { onMount } from 'svelte'
 	import RuleSelector from '$lib/components/RuleSelector.svelte'
 	import ThreadPreview from '$lib/components/ThreadPreview.svelte'
-	import { accountsApi, rulesApi, aiApi, postsApi } from '$lib/api.js'
+	import { accountsApi, rulesApi, aiApi, postsApi, shopeeApi, mediaApi } from '$lib/api.js'
+
+	// Extraction & Upload State
+	let isExtractingSingle = false
+	let extractingIndex = -1
+	let fileInputRef = null
+	let isUploadingImage = false
 
 	// Mode State: 'cpnt' (1 Produk) | 'listicle' (Multi-Produk Berantai)
 	let mode = 'cpnt'
@@ -57,6 +63,69 @@
 	function removeProductItem(index) {
 		if (products.length > 1) {
 			products = products.filter((_, i) => i !== index)
+		}
+	}
+
+	async function handleExtractSingle() {
+		if (!affiliateUrl.trim()) return
+		isExtractingSingle = true
+		errorMessage = ''
+		try {
+			const data = await shopeeApi.extract(affiliateUrl.trim())
+			if (data.product_name) productName = data.product_name
+			if (data.key_point) productDescription = data.key_point
+			if (data.promo_info) promoInfo = data.promo_info
+			successMessage = 'Informasi produk berhasil diambil dari Shopee!'
+		} catch (err) {
+			errorMessage = err.message || 'Gagal mengambil data dari link Shopee.'
+		} finally {
+			isExtractingSingle = false
+		}
+	}
+
+	async function handleExtractProduct(idx) {
+		const item = products[idx]
+		if (!item || !item.affiliateUrl.trim()) return
+		extractingIndex = idx
+		errorMessage = ''
+		try {
+			const data = await shopeeApi.extract(item.affiliateUrl.trim())
+			if (data.product_name) products[idx].productName = data.product_name
+			if (data.key_point) products[idx].keyPoint = data.key_point
+			products = [...products]
+			successMessage = `Informasi produk #${idx + 1} berhasil diambil!`
+		} catch (err) {
+			errorMessage = err.message || 'Gagal mengambil data produk Shopee.'
+		} finally {
+			extractingIndex = -1
+		}
+	}
+
+	async function handleFileUpload(e) {
+		const file = e.target.files?.[0]
+		if (!file) return
+
+		if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+			errorMessage = 'Format file harus berupa JPG, PNG, atau WEBP.'
+			return
+		}
+		if (file.size > 10 * 1024 * 1024) {
+			errorMessage = 'Ukuran file gambar maksimal 10MB.'
+			return
+		}
+
+		isUploadingImage = true
+		errorMessage = ''
+		try {
+			const res = await mediaApi.upload(file)
+			mediaUrl = res.media_url
+			generateImageAi = false
+			successMessage = 'Foto sampul berhasil diunggah!'
+		} catch (err) {
+			errorMessage = err.message || 'Gagal mengunggah gambar.'
+		} finally {
+			isUploadingImage = false
+			if (fileInputRef) fileInputRef.value = ''
 		}
 	}
 
@@ -442,12 +511,36 @@
 					<!-- ================= MODE 1: SINGLE PRODUCT CPNT ================= -->
 					<!-- Shopee Affiliate URL -->
 					<div class="flex flex-col gap-1.5">
-						<label for="comp-aff-url" class="text-[13px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+						<div class="flex items-center justify-between">
+							<label for="comp-aff-url" class="text-[13px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+							<button
+								type="button"
+								disabled={isExtractingSingle || !affiliateUrl.trim()}
+								on:click={handleExtractSingle}
+								class="text-[11px] font-medium px-2.5 py-1 rounded-lg border border-hairline bg-bg-secondary hover:bg-bg-hover text-text-primary transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+								title="Otomatis mengisi nama produk, deskripsi, dan info diskon dari Shopee"
+							>
+								{#if isExtractingSingle}
+									<svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+										<path d="M12 2a10 10 0 0 1 10 10" />
+									</svg>
+									<span>Mengambil...</span>
+								{:else}
+									<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+										<polyline points="7 10 12 15 17 10" />
+										<line x1="12" y1="15" x2="12" y2="3" />
+									</svg>
+									<span>Ambil Info Produk</span>
+								{/if}
+							</button>
+						</div>
 						<input
 							id="comp-aff-url"
 							type="url"
 							bind:value={affiliateUrl}
-							placeholder="https://shope.ee/..."
+							placeholder="https://shope.ee/... atau https://s.shopee.co.id/..."
 							class="w-full bg-bg-secondary border border-hairline rounded-xl px-3.5 py-2.5 text-[14px] font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
 						/>
 					</div>
@@ -528,7 +621,22 @@
 										/>
 									</div>
 									<div class="flex flex-col gap-1">
-										<label for={"prod-aff-" + idx} class="text-[12px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+										<div class="flex items-center justify-between">
+											<label for={"prod-aff-" + idx} class="text-[12px] font-medium text-text-secondary">Link Shopee Affiliate (Wajib)</label>
+											<button
+												type="button"
+												disabled={extractingIndex === idx || !item.affiliateUrl.trim()}
+												on:click={() => handleExtractProduct(idx)}
+												class="text-[11px] font-medium px-2 py-0.5 rounded border border-hairline bg-bg-primary hover:bg-bg-hover text-text-primary transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+												title="Ambil Nama Produk dan Keunggulan dari link Shopee"
+											>
+												{#if extractingIndex === idx}
+													<span class="animate-pulse">Mengambil...</span>
+												{:else}
+													<span>⚡ Ambil Info</span>
+												{/if}
+											</button>
+										</div>
 										<input
 											id={"prod-aff-" + idx}
 											type="url"
@@ -605,22 +713,99 @@
 					/>
 				{/if}
 
-				<!-- Toggle AI Product Cover Image -->
-				<div class="flex items-center justify-between pt-4 border-t border-hairline">
-					<div class="flex flex-col">
-						<span class="text-[13px] font-semibold text-text-primary">Generate Gambar Sampul AI</span>
-						<span class="text-[12px] text-text-muted">
-							{mode === 'listicle' ? 'Hasilkan gambar visual tema estetis untuk post pembuka (Post 1)' : 'Hasilkan visual produk clean untuk post pertama'}
-						</span>
+				<!-- Cover Image Section (Manual Upload or AI Generate) -->
+				<div class="flex flex-col gap-3 pt-4 border-t border-hairline">
+					<div class="flex items-center justify-between">
+						<div class="flex flex-col">
+							<span class="text-[13px] font-semibold text-text-primary">Gambar Sampul Utas 1</span>
+							<span class="text-[12px] text-text-muted">
+								Unggah gambar manual dari perangkat atau aktifkan generate otomatis via AI.
+							</span>
+						</div>
 					</div>
-					<button
-						type="button"
-						on:click={() => generateImageAi = !generateImageAi}
-						class="w-11 h-6 rounded-full transition-colors relative border border-hairline {generateImageAi ? 'bg-accent-primary' : 'bg-bg-secondary'}"
-						aria-label="Toggle Generate Foto Produk AI"
-					>
-						<span class="w-4 h-4 rounded-full bg-bg-primary absolute top-0.5 transition-transform {generateImageAi ? 'translate-x-5' : 'translate-x-1'}"></span>
-					</button>
+
+					<input
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						bind:this={fileInputRef}
+						on:change={handleFileUpload}
+						class="hidden"
+					/>
+
+					{#if mediaUrl}
+						<div class="flex items-center justify-between p-3 bg-bg-secondary rounded-xl border border-hairline">
+							<div class="flex items-center gap-3 min-w-0">
+								<img
+									src={mediaUrl}
+									alt="Preview sampul"
+									class="w-12 h-12 object-cover rounded-lg border border-hairline flex-shrink-0"
+								/>
+								<div class="flex flex-col min-w-0">
+									<span class="text-[12px] font-semibold text-text-primary truncate">Sampul Terpasang</span>
+									<span class="text-[11px] text-text-muted truncate font-mono">{mediaUrl}</span>
+								</div>
+							</div>
+							<div class="flex items-center gap-2 flex-shrink-0">
+								<button
+									type="button"
+									on:click={() => fileInputRef?.click()}
+									disabled={isUploadingImage}
+									class="px-2.5 py-1 text-[12px] border border-hairline rounded-lg font-medium text-text-secondary hover:text-text-primary hover:border-border-strong transition-colors"
+								>
+									Ganti
+								</button>
+								<button
+									type="button"
+									on:click={() => mediaUrl = ''}
+									class="px-2.5 py-1 text-[12px] border border-hairline rounded-lg font-medium text-text-muted hover:text-text-primary hover:border-border-strong transition-colors"
+								>
+									Hapus
+								</button>
+							</div>
+						</div>
+					{:else}
+						<div class="flex items-center gap-2">
+							<button
+								type="button"
+								on:click={() => fileInputRef?.click()}
+								disabled={isUploadingImage}
+								class="flex items-center gap-2 px-3 py-2 text-[12px] font-medium border border-hairline rounded-xl bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong transition-colors disabled:opacity-50"
+							>
+								{#if isUploadingImage}
+									<svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+										<path d="M12 2a10 10 0 0 1 10 10" />
+									</svg>
+									<span>Mengunggah...</span>
+								{:else}
+									<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+										<polyline points="17 8 12 3 7 8" />
+										<line x1="12" y1="3" x2="12" y2="15" />
+									</svg>
+									<span>Unggah Gambar Sampul (JPG/PNG/WEBP)</span>
+								{/if}
+							</button>
+						</div>
+					{/if}
+
+					<!-- Toggle AI Product Cover Image -->
+					<div class="flex items-center justify-between pt-2">
+						<div class="flex flex-col">
+							<span class="text-[12px] font-medium text-text-secondary">Generate Sampul dengan AI (Imagen)</span>
+							<span class="text-[11px] text-text-muted">
+								{mode === 'listicle' ? 'AI akan membuat visual tema estetis sesuai deskripsi topik' : 'AI akan membuat visual produk estetik'}
+							</span>
+						</div>
+						<button
+							type="button"
+							on:click={() => generateImageAi = !generateImageAi}
+							class="w-11 h-6 rounded-full transition-colors relative border border-hairline {generateImageAi ? 'bg-accent-primary' : 'bg-bg-secondary'}"
+							aria-label="Toggle Generate Foto Produk AI"
+						>
+							<span class="w-4 h-4 rounded-full bg-bg-primary absolute top-0.5 transition-transform {generateImageAi ? 'translate-x-5' : 'translate-x-1'}"></span>
+						</button>
+					</div>
 				</div>
 
 				<!-- Schedule Time Picker -->

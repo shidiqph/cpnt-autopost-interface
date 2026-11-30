@@ -117,3 +117,38 @@ export const trendsApi = {
 		return request(`/api/v1/trends${qs}`)
 	}
 }
+
+// Shopee Metadata API
+export const shopeeApi = {
+	extract: (url) =>
+		request('/api/v1/shopee/extract', {
+			method: 'POST',
+			body: JSON.stringify({ url })
+		})
+}
+
+// Media Upload API
+export const mediaApi = {
+	upload: async (file) => {
+		const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null
+		const formData = new FormData()
+		formData.append('image', file)
+
+		const headers = {}
+		if (token) {
+			headers['Authorization'] = `Bearer ${token}`
+		}
+
+		const res = await fetch('/api/v1/media/upload', {
+			method: 'POST',
+			headers,
+			body: formData
+		})
+
+		const data = await res.json()
+		if (!res.ok) {
+			throw new Error(data.error || 'Gagal mengunggah file gambar')
+		}
+		return data
+	}
+}
