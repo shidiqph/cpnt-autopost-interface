@@ -9,6 +9,7 @@
 
 	// Common State
 	let topic = ''
+	let topicDescription = ''
 	let selectedAccountId = ''
 	let generateImageAi = false
 	let scheduledTime = ''
@@ -77,7 +78,10 @@
 			const query = new URLSearchParams(window.location.search)
 			if (query.get('topic')) topic = query.get('topic')
 			if (query.get('product')) productName = query.get('product')
-			if (query.get('desc')) productDescription = query.get('desc')
+			if (query.get('desc')) {
+				productDescription = query.get('desc')
+				topicDescription = query.get('desc')
+			}
 			if (query.get('mode') === 'listicle') mode = 'listicle'
 		}
 
@@ -118,6 +122,10 @@
 			}
 		} else {
 			// Listicle Mode validation
+			if (!topicDescription.trim()) {
+				errorMessage = 'Deskripsi topik utama wajib diisi sebagai dasar cerita Post 1.'
+				return
+			}
 			const filledProducts = products.filter(p => p.productName.trim() && p.affiliateUrl.trim())
 			if (filledProducts.length === 0) {
 				errorMessage = 'Minimal 1 produk harus diisi lengkap (Nama Produk & Link Shopee).'
@@ -158,6 +166,7 @@
 					affiliate_url: validProducts[0]?.affiliate_url || '',
 					product_name: mainProductName,
 					topic: topic.trim(),
+					topic_description: topicDescription.trim(),
 					tone: effectiveTone,
 					products: validProducts
 				}
@@ -170,7 +179,7 @@
 			let imgPromise = null
 			if (generateImageAi) {
 				const imgPrompt = mode === 'listicle'
-					? `Aesthetic minimalist flatlay photography representing ${topic || 'curated lifestyle products'}`
+					? `Aesthetic minimalist flatlay photography representing ${topicDescription || topic || 'curated lifestyle products'}`
 					: `Commercial product photography of ${mainProductName}. ${productDescription}`
 
 				imgPromise = aiApi.generateImage({
@@ -331,14 +340,14 @@
 					</span>
 				</div>
 
-				<!-- Topic / Viral Hook Angle (Common in both modes) -->
+				<!-- Topic / Tag Section -->
 				<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
 					<div class="flex items-center justify-between">
 						<label for="comp-topic" class="text-[13px] font-semibold text-text-primary flex items-center gap-1.5">
 							<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-accent-primary text-bg-primary">
-								Topik
+								{mode === 'listicle' ? 'Tag' : 'Tren'}
 							</span>
-							<span>{mode === 'listicle' ? 'Topik / Judul Utas Rekomendasi (Wajib di Listicle)' : 'Sudut Pandang Tren / Hook (Opsional)'}</span>
+							<span>{mode === 'listicle' ? 'Topik / Tag Threads' : 'Topik / Sudut Pandang Tren (Opsional)'}</span>
 						</label>
 						<a href="/trends" class="text-[11px] font-medium text-text-secondary hover:text-text-primary underline">
 							Jelajahi Tren &rarr;
@@ -348,16 +357,17 @@
 						id="comp-topic"
 						type="text"
 						bind:value={topic}
-						placeholder={mode === 'listicle' ? 'Contoh: Rekomendasi skincare untuk kamu yang ingin tampil maksimal...' : 'Pilih cepat di bawah atau ketik topik (contoh: Drama Sunscreen Pilling)...'}
+						placeholder={mode === 'listicle' ? 'Contoh: Racun Skincare, Skincare Cowok, Setup WFH...' : 'Pilih cepat di bawah atau ketik topik (contoh: Drama Sunscreen Pilling)...'}
 						class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors"
 					/>
 					<!-- Quick Chips -->
 					<div class="flex flex-wrap items-center gap-1.5 pt-1">
 						{#each quickTopics as qTopic}
+							{@const cleanName = qTopic.replace(/^[^\s]+\s*/, '')}
 							<button
 								type="button"
-								on:click={() => topic = qTopic}
-								class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors {topic === qTopic ? 'bg-accent-primary text-bg-primary font-semibold' : 'bg-bg-primary text-text-secondary border border-hairline hover:text-text-primary hover:border-border-strong'}"
+								on:click={() => topic = cleanName}
+								class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors {topic === cleanName || topic === qTopic ? 'bg-accent-primary text-bg-primary font-semibold' : 'bg-bg-primary text-text-secondary border border-hairline hover:text-text-primary hover:border-border-strong'}"
 							>
 								{qTopic}
 							</button>
@@ -373,7 +383,36 @@
 							</button>
 						{/if}
 					</div>
+					{#if mode === 'listicle'}
+						<span class="text-[11px] text-text-muted">
+							Topik ini disematkan sebagai <strong>topic_tag</strong> pada postingan Threads Anda.
+						</span>
+					{/if}
 				</div>
+
+				{#if mode === 'listicle'}
+					<!-- Deskripsi Topik Utama (Base Cerita Post 1) -->
+					<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
+						<div class="flex items-center justify-between">
+							<label for="comp-topic-desc" class="text-[13px] font-semibold text-text-primary flex items-center gap-1.5">
+								<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-accent-primary text-bg-primary">
+									Base
+								</span>
+								<span>Deskripsi Topik Utama (Base Cerita Post 1) *</span>
+							</label>
+						</div>
+						<textarea
+							id="comp-topic-desc"
+							bind:value={topicDescription}
+							rows="2"
+							placeholder="Contoh: Rekomendasi skincare laki-laki menurut Dokter Tirta..."
+							class="w-full bg-bg-primary border border-hairline rounded-xl px-3.5 py-2.5 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-strong transition-colors resize-none"
+						></textarea>
+						<span class="text-[11px] text-text-muted">
+							Digunakan oleh AI sebagai dasar hook cerita pembuka pada <strong>Post 1</strong> sebelum masuk ke balasan produk.
+						</span>
+					</div>
+				{/if}
 
 				<!-- Tone / Gaya Bahasa Selector (Common in both modes) -->
 				<div class="flex flex-col gap-2 p-3.5 rounded-xl border border-hairline bg-bg-secondary/40">
@@ -599,7 +638,7 @@
 				<button
 					type="button"
 					on:click={handleGenerateAI}
-					disabled={isGenerating || (mode === 'cpnt' && (!affiliateUrl.trim() || !productName.trim())) || (mode === 'listicle' && products.every(p => !p.productName.trim() || !p.affiliateUrl.trim()))}
+					disabled={isGenerating || (mode === 'cpnt' && (!affiliateUrl.trim() || !productName.trim())) || (mode === 'listicle' && (!topicDescription.trim() || products.every(p => !p.productName.trim() || !p.affiliateUrl.trim())))}
 					class="w-full py-3 px-5 mt-2 rounded-full font-semibold text-[14px] transition-all flex items-center justify-center gap-2 border border-hairline bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong disabled:opacity-50 disabled:cursor-not-allowed"
 				>
 					{#if isGenerating}
