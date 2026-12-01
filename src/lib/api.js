@@ -15,7 +15,9 @@ async function request(endpoint, options = {}) {
 
 	if (!response.ok) {
 		const message = data.error || `Request failed with status ${response.status}`
-		throw new Error(message)
+		const err = new Error(message)
+		err.status = response.status
+		throw err
 	}
 
 	return data
@@ -107,6 +109,10 @@ export const postsApi = {
 		request('/api/v1/posts/bulk-schedule', {
 			method: 'POST',
 			body: JSON.stringify(data)
+		}),
+	syncInsights: (id) =>
+		request(`/api/v1/posts/${id}/insights/sync`, {
+			method: 'POST'
 		})
 }
 
