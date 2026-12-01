@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte'
 	import RuleSelector from '$lib/components/RuleSelector.svelte'
 	import ThreadPreview from '$lib/components/ThreadPreview.svelte'
-	import { accountsApi, rulesApi, aiApi, postsApi, shopeeApi, mediaApi } from '$lib/api.js'
+	import { accountsApi, rulesApi, aiApi, postsApi, shopeeApi, mediaApi, trendsApi } from '$lib/api.js'
 
 	// Extraction & Upload State
 	let isExtractingSingle = false
@@ -165,6 +165,7 @@
 	let mediaUrl = ''
 	let accounts = []
 	let rulesPresets = []
+	let favoriteTrends = []
 	let isGenerating = false
 	let regeneratingIndex = -1
 	let isScheduling = false
@@ -211,12 +212,14 @@
 		scheduledTime = localISO
 
 		try {
-			const [accs, rls] = await Promise.all([
+			const [accs, rls, favs] = await Promise.all([
 				accountsApi.list(),
-				rulesApi.list()
+				rulesApi.list(),
+				trendsApi.listFavorites().catch(() => [])
 			])
 			accounts = accs
 			rulesPresets = rls
+			favoriteTrends = favs || []
 			if (accounts.length > 0) {
 				selectedAccountId = accounts[0].id
 			}
@@ -224,6 +227,19 @@
 			console.error('Failed to load initial data:', err)
 		}
 	})
+
+	function applyFavoriteTrend(fav) {
+		if (!fav) return
+		topic = fav.tag || fav.topic
+		if (mode === 'listicle') {
+			topicDescription = fav.viral_angle ? `${fav.topic} — ${fav.viral_angle}` : fav.topic
+			showToast('success', 'Tren Favorit Diterapkan', `Topik "${fav.topic}" diisikan ke base cerita Utas 1.`)
+		} else {
+			if (fav.suggested_product) productName = fav.suggested_product
+			if (fav.viral_angle) productDescription = fav.viral_angle
+			showToast('success', 'Tren Favorit Diterapkan', `Topik & sudut pandang "${fav.topic}" diisikan ke formulir CPNT.`)
+		}
+	}
 
 	async function handleGenerateHooks() {
 		errorMessage = ''
@@ -833,6 +849,33 @@
 							</button>
 						{/if}
 					</div>
+
+					<!-- Favorite Trends Shortcut Chips -->
+					{#if favoriteTrends.length > 0}
+						<div class="flex flex-col gap-1.5 pt-2 mt-1 border-t border-hairline">
+							<div class="flex items-center justify-between">
+								<span class="text-[11px] font-semibold text-text-secondary flex items-center gap-1">
+									<svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+										<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+									</svg>
+									<span>Tren Favorit Saya (1-Klik Pakai)</span>
+								</span>
+								<a href="/trends" class="text-[10px] text-text-muted hover:text-text-primary underline">Kelola</a>
+							</div>
+							<div class="flex flex-wrap items-center gap-1.5">
+								{#each favoriteTrends as fav (fav.id)}
+									<button
+										type="button"
+										on:click={() => applyFavoriteTrend(fav)}
+										class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-bg-primary text-text-primary border border-border-strong/50 hover:border-border-strong hover:bg-bg-hover transition-colors max-w-[240px] truncate"
+										title={`${fav.topic}${fav.viral_angle ? ' — ' + fav.viral_angle : ''}`}
+									>
+										★ {fav.topic}
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 					{#if mode === 'listicle'}
 						<span class="text-[11px] text-text-muted">
 							Topik ini disematkan sebagai <strong>topic_tag</strong> pada postingan Threads Anda.

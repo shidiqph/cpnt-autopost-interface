@@ -142,13 +142,35 @@ export const aiApi = {
 
 // Viral Trends API
 export const trendsApi = {
-	list: (category = '', query = '') => {
+	list: (category = '', query = '', options = {}) => {
 		const params = new URLSearchParams()
 		if (category) params.set('category', category)
 		if (query) params.set('q', query)
+		if (options.refresh) params.set('refresh', 'true')
+		if (Array.isArray(options.exclude) && options.exclude.length > 0) {
+			params.set('exclude', options.exclude.slice(0, 12).join('||'))
+		}
 		const qs = params.toString() ? `?${params.toString()}` : ''
 		return request(`/api/v1/trends${qs}`)
-	}
+	},
+	listFavorites: () => request('/api/v1/trends/favorites'),
+	addFavorite: (trend) =>
+		request('/api/v1/trends/favorites', {
+			method: 'POST',
+			body: JSON.stringify({
+				category: trend.category || 'all',
+				topic: trend.topic,
+				viral_angle: trend.viral_angle || '',
+				suggested_product: trend.suggested_product || '',
+				hook_example: trend.hook_example || '',
+				tag: trend.tag || '',
+				badge: trend.badge || 'TREND'
+			})
+		}),
+	removeFavorite: (id) =>
+		request(`/api/v1/trends/favorites/${id}`, {
+			method: 'DELETE'
+		})
 }
 
 // Shopee Metadata API
