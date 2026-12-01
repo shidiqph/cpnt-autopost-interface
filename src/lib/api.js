@@ -123,6 +123,11 @@ export const aiApi = {
 			method: 'POST',
 			body: JSON.stringify(data)
 		}),
+	regeneratePost: (data) =>
+		request('/api/v1/ai/regenerate-post', {
+			method: 'POST',
+			body: JSON.stringify(data)
+		}),
 	generateImage: (data) =>
 		request('/api/v1/ai/generate-image', {
 			method: 'POST',

@@ -5,35 +5,39 @@
 	export let selectedPresetId = ''
 
 	const allRules = [
-		{ key: 'C', label: 'C — Ceritain Siapa Lo', desc: 'Sudut pandang orang pertama + masalah sepele' },
-		{ key: 'P', label: 'P — Produk + Masalah', desc: 'Soroti rasa malu & kebiasaan/produk lama' },
-		{ key: 'N', label: 'N — Nampol / Otoritas', desc: 'Validasi dari figur otoritas spesifik' },
-		{ key: 'T', label: 'T — Target + Link + Urgency', desc: 'Audiens spesifik, harga promo & link Shopee (Wajib)' }
+		{ key: 'C', label: 'C — Ceritain Siapa Lo', desc: 'POV orang pertama + masalah sepele/efek malu' },
+		{ key: 'P', label: 'P — Produk + Masalah', desc: 'Soroti rasa kesal & kebiasaan/produk lama yang salah' },
+		{ key: 'N', label: 'N — Nampol / Otoritas', desc: 'Validasi singkat dari figur otoritas spesifik' },
+		{ key: 'T', label: 'T — Target + Promo + Urgency', desc: 'Audiens spesifik, harga promo & urgency' }
 	]
+
+	const defaultOrder = ['C', 'P', 'N', 'T']
+
+	function syncRulesLength(count) {
+		const current = Array.isArray(selectedRules) ? [...selectedRules] : []
+		if (current.length > count) {
+			selectedRules = current.slice(0, count)
+			return
+		}
+		while (current.length < count) {
+			const nextUnused = defaultOrder.find(r => !current.includes(r))
+			current.push(nextUnused || defaultOrder[current.length % defaultOrder.length])
+		}
+		selectedRules = current
+	}
 
 	function handlePostCountChange(count) {
 		postCount = count
-		if (count === 4) {
-			selectedRules = ['C', 'P', 'N', 'T']
-		} else {
-			// Ensure T is always included
-			if (!selectedRules.includes('T')) {
-				selectedRules = [...selectedRules, 'T']
-			}
-		}
+		syncRulesLength(count)
 	}
 
-	function toggleRule(key) {
-		if (key === 'T') return // T is locked active
+	function handleSlotRuleChange(index, value) {
+		selectedRules = selectedRules.map((r, i) => (i === index ? value : r))
+	}
 
-		if (selectedRules.includes(key)) {
-			// Don't remove if it would result in fewer rules than postCount
-			if (selectedRules.length > 1) {
-				selectedRules = selectedRules.filter(r => r !== key)
-			}
-		} else {
-			selectedRules = [...selectedRules, key]
-		}
+	// Ensure selectedRules stays 1-to-1 with postCount on mount or external updates
+	$: if (selectedRules.length !== postCount) {
+		syncRulesLength(postCount)
 	}
 </script>
 
@@ -55,7 +59,10 @@
 
 	<!-- Segmented Control: Post Count (1 - 4) -->
 	<div class="flex flex-col gap-2">
-		<span class="text-[13px] font-medium text-text-secondary">Panjang Rantai Utas</span>
+		<div class="flex items-center justify-between">
+			<span class="text-[13px] font-medium text-text-secondary">Panjang Rantai Utas</span>
+			<span class="text-[11px] text-text-muted">Micro-post 15–30 kata/utas</span>
+		</div>
 		<div class="grid grid-cols-4 p-1 bg-bg-secondary rounded-xl border border-hairline">
 			{#each [1, 2, 3, 4] as count}
 				<button
@@ -69,30 +76,51 @@
 		</div>
 	</div>
 
-	<!-- CPNT Rules Checkboxes (visible when postCount < 4) -->
-	{#if postCount < 4}
-		<div class="flex flex-col gap-2 pt-2 border-t border-hairline">
-			<span class="text-[13px] font-medium text-text-secondary">Pilih Komponen Formula CPNT</span>
-			<div class="flex flex-col gap-2">
-				{#each allRules as rule}
-					{@const checked = selectedRules.includes(rule.key)}
-					{@const isLocked = rule.key === 'T'}
-
-					<label class="flex items-start gap-3 p-2.5 rounded-xl border border-hairline cursor-pointer transition-colors {checked ? 'bg-bg-secondary border-border-strong' : 'bg-transparent opacity-60'}">
-						<input
-							type="checkbox"
-							checked={checked}
-							disabled={isLocked}
-							on:change={() => toggleRule(rule.key)}
-							class="mt-0.5 rounded border-hairline text-accent-primary focus:ring-0 disabled:opacity-50"
-						/>
-						<div class="flex flex-col">
-							<span class="text-[13px] font-semibold text-text-primary">{rule.label}</span>
-							<span class="text-[12px] text-text-muted">{rule.desc}</span>
-						</div>
-					</label>
-				{/each}
-			</div>
+	<!-- 1-to-1 Slot Formula Dropdowns (Utas 1..N) -->
+	<div class="flex flex-col gap-2.5 pt-2 border-t border-hairline">
+		<div class="flex items-center justify-between">
+			<span class="text-[13px] font-medium text-text-secondary">Formula per Utas (1 Utas = 1 Formula)</span>
+			<span class="text-[11px] text-text-muted">Urutan bebas</span>
 		</div>
-	{/if}
+
+		<div class="flex flex-col gap-2">
+			{#each Array(postCount) as _, i}
+				{@const currentRuleKey = selectedRules[i] || defaultOrder[i % 4]}
+				{@const currentRuleMeta = allRules.find(r => r.key === currentRuleKey)}
+				{@const isLastSlot = i === postCount - 1}
+
+				<div class="p-2.5 rounded-xl border border-hairline bg-bg-secondary flex flex-col gap-1.5">
+					<div class="flex items-center gap-2.5">
+						<div class="flex items-center gap-1.5 shrink-0 min-w-[78px]">
+							<span class="text-[12px] font-mono font-bold text-text-primary">Utas {i + 1}</span>
+						</div>
+
+						<select
+							aria-label={`Formula untuk Utas ${i + 1}`}
+							value={currentRuleKey}
+							on:change={(e) => handleSlotRuleChange(i, e.currentTarget.value)}
+							class="flex-1 bg-bg-primary border border-hairline rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-text-primary focus:outline-none focus:border-border-strong transition-colors"
+						>
+							{#each allRules as rule}
+								<option value={rule.key}>{rule.label}</option>
+							{/each}
+						</select>
+
+						{#if isLastSlot}
+							<span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-bg-primary border border-hairline text-text-secondary shrink-0" title="Link Shopee Affiliate otomatis disisipkan di utas terakhir">
+								+ Link
+							</span>
+						{/if}
+					</div>
+					{#if currentRuleMeta}
+						<span class="text-[11px] text-text-muted pl-[88px] leading-snug">{currentRuleMeta.desc}</span>
+					{/if}
+				</div>
+			{/each}
+		</div>
+
+		<span class="text-[11px] text-text-muted leading-relaxed">
+			Link Shopee otomatis disisipkan di <strong class="text-text-secondary">Utas {postCount}</strong> tanpa wajib memilih formula T.
+		</span>
+	</div>
 </div>

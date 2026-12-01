@@ -166,11 +166,16 @@
 	let accounts = []
 	let rulesPresets = []
 	let isGenerating = false
+	let regeneratingIndex = -1
 	let isScheduling = false
 	let successMessage = ''
 	let errorMessage = ''
 	let toast = null
 	let toastTimer = null
+
+	$: postLabels = mode === 'listicle'
+		? posts.map((_, i) => (i === 0 ? 'Utas 1 · Hook' : `Utas ${i + 1} · Produk ${i}`))
+		: posts.map((_, i) => `Utas ${i + 1} · ${selectedRules[i] || ['C', 'P', 'N', 'T'][i % 4]}`)
 
 	function showToast(type, title, message, actionUrl = '', actionText = '') {
 		if (toastTimer) clearTimeout(toastTimer)
@@ -426,6 +431,73 @@
 			errorMessage = err.message || 'Gagal menghasilkan konten dengan AI.'
 		} finally {
 			isGenerating = false
+		}
+	}
+
+	async function handleRegenerateSinglePost(index) {
+		if (regeneratingIndex !== -1 || isGenerating) return
+		errorMessage = ''
+		successMessage = ''
+
+		const effectiveTone = customTone.trim() || selectedTone
+
+		if (mode === 'cpnt') {
+			if (!productName.trim() || !affiliateUrl.trim()) {
+				const msg = 'Isi Nama Produk dan Link Shopee Affiliate terlebih dahulu untuk generate ulang utas.'
+				errorMessage = msg
+				showToast('error', 'Data Produk Belum Lengkap', msg)
+				return
+			}
+		} else {
+			if (index === 0 && !topicDescription.trim() && !topic.trim()) {
+				const msg = 'Isi Deskripsi Topik Utama terlebih dahulu untuk generate ulang Hook Utas 1.'
+				errorMessage = msg
+				showToast('error', 'Topik Belum Diisi', msg)
+				return
+			}
+		}
+
+		regeneratingIndex = index
+		try {
+			const validProducts = products
+				.filter(p => p.productName.trim() && p.affiliateUrl.trim())
+				.map(p => ({
+					product_name: p.productName.trim(),
+					affiliate_url: p.affiliateUrl.trim(),
+					key_point: p.keyPoint.trim()
+				}))
+
+			const payload = {
+				mode: mode === 'listicle' ? 'listicle' : 'cpnt',
+				target_index: index,
+				current_posts: posts,
+				target_rule: mode === 'cpnt' ? (selectedRules[index] || ['C', 'P', 'N', 'T'][index % 4]) : '',
+				affiliate_url: affiliateUrl.trim(),
+				product_name: productName.trim(),
+				product_description: productDescription.trim(),
+				topic_description: topicDescription.trim(),
+				promo_info: promoInfo.trim(),
+				topic: topic.trim(),
+				tone: effectiveTone,
+				persona: selectedPersona,
+				custom_persona: customPersona.trim(),
+				preset_rule_id: selectedPresetId,
+				products: mode === 'listicle' ? validProducts : []
+			}
+
+			const res = await aiApi.regeneratePost(payload)
+			if (res && typeof res.post === 'string') {
+				posts = posts.map((p, idx) => (idx === index ? res.post : p))
+				const msg = `Utas ${index + 1} berhasil di-generate ulang!`
+				successMessage = msg
+				showToast('success', 'Generate Ulang Berhasil', msg)
+			}
+		} catch (err) {
+			const msg = err.message || `Gagal generate ulang Utas ${index + 1}.`
+			errorMessage = msg
+			showToast('error', 'Gagal Generate Ulang', msg)
+		} finally {
+			regeneratingIndex = -1
 		}
 	}
 
@@ -1354,12 +1426,15 @@
 			<ThreadPreview
 				bind:posts={posts}
 				bind:mediaUrl={mediaUrl}
+				{postLabels}
 				{selectedAccount}
 				{isScheduling}
+				{regeneratingIndex}
 				lastError={errorMessage}
 				lastSuccess={successMessage}
 				onDismissAlert={() => { errorMessage = ''; successMessage = ''; closeToast(); }}
 				onSchedule={handleSchedule}
+				onRegeneratePost={mode !== 'bulk' ? handleRegenerateSinglePost : null}
 			/>
 		</div>
 	</div>

@@ -1,12 +1,15 @@
 <script>
 	export let posts = ['']
+	export let postLabels = []
 	export let mediaUrl = ''
 	export let selectedAccount = null
 	export let isScheduling = false
+	export let regeneratingIndex = -1
 	export let lastError = ''
 	export let lastSuccess = ''
 	export let onDismissAlert = () => {}
 	export let onSchedule = () => {}
+	export let onRegeneratePost = null
 
 	// Reactive check if any post exceeds 500 characters
 	$: hasError = posts.some(p => (p || '').length > 500)
@@ -24,7 +27,15 @@
 		}
 	}
 
-	function autoResize(node) {
+	function countWords(text) {
+		const cleaned = (text || '')
+			.replace(/https?:\/\/\S+/g, '')
+			.trim()
+		if (!cleaned) return 0
+		return cleaned.split(/\s+/).filter(Boolean).length
+	}
+
+	function autoResize(node, _value) {
 		function resize() {
 			node.style.height = 'auto'
 			node.style.height = `${node.scrollHeight}px`
@@ -32,6 +43,9 @@
 		node.addEventListener('input', resize)
 		resize()
 		return {
+			update() {
+				resize()
+			},
 			destroy() {
 				node.removeEventListener('input', resize)
 			}
@@ -62,8 +76,10 @@
 	<div class="flex-1 overflow-y-auto pr-1">
 		{#each posts as post, i}
 			{@const charCount = (post || '').length}
+			{@const wordCount = countWords(post)}
 			{@const isOverLimit = charCount > 500}
 			{@const isLast = i === posts.length - 1}
+			{@const isRegeneratingThis = regeneratingIndex === i}
 
 			<div class="relative flex gap-3.5 group">
 				<!-- Left Column: Avatar & Vertical Thread Connector Line -->
@@ -88,37 +104,57 @@
 				<!-- Right Column: Header, Inline Text Area, Image, Counter -->
 				<div class="flex-1 pb-6 min-w-0">
 					<!-- Post Author Header -->
-					<div class="flex items-center justify-between mb-1">
-						<div class="flex items-center gap-2">
+					<div class="flex items-center justify-between gap-2 mb-1.5">
+						<div class="flex items-center gap-2 min-w-0">
 							<span class="text-[14px] font-semibold text-text-primary truncate">
 								{selectedAccount ? selectedAccount.username : 'akun_anda'}
 							</span>
-							<span class="text-[12px] text-text-muted">·</span>
-							<span class="text-[12px] text-text-muted">Baru saja</span>
+							<span class="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-bg-secondary border border-hairline text-text-secondary shrink-0">
+								{postLabels[i] || `Utas ${i + 1}`}
+							</span>
 						</div>
 
-						{#if posts.length > 1}
-							<button
-								type="button"
-								on:click={() => removePost(i)}
-								class="opacity-0 group-hover:opacity-100 text-[12px] text-text-muted hover:text-status-danger p-1 rounded transition-opacity"
-								title="Hapus post ini"
-							>
-								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-									<line x1="18" y1="6" x2="6" y2="18" />
-									<line x1="6" y1="6" x2="18" y2="18" />
-								</svg>
-							</button>
-						{/if}
+						<div class="flex items-center gap-1 shrink-0">
+							{#if onRegeneratePost}
+								<button
+									type="button"
+									on:click={() => onRegeneratePost(i)}
+									disabled={regeneratingIndex !== -1}
+									class="text-[11px] font-semibold px-2 py-1 rounded-lg border border-hairline bg-bg-secondary hover:bg-bg-hover text-text-primary transition-colors flex items-center gap-1 disabled:opacity-50"
+									title={`Generate ulang hanya Utas ${i + 1}`}
+								>
+									<svg class="w-3 h-3 {isRegeneratingThis ? 'animate-spin' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M21 12a9 9 0 1 1-2.64-6.36" />
+										<polyline points="21 3 21 9 15 9" />
+									</svg>
+									<span>{isRegeneratingThis ? 'Generating...' : 'Generate Ulang'}</span>
+								</button>
+							{/if}
+
+							{#if posts.length > 1}
+								<button
+									type="button"
+									on:click={() => removePost(i)}
+									class="opacity-70 group-hover:opacity-100 text-[12px] text-text-muted hover:text-status-danger p-1 rounded transition-opacity"
+									title="Hapus post ini"
+								>
+									<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<line x1="18" y1="6" x2="6" y2="18" />
+										<line x1="6" y1="6" x2="18" y2="18" />
+									</svg>
+								</button>
+							{/if}
+						</div>
 					</div>
 
 					<!-- Inline Editable Text Area -->
 					<textarea
-						use:autoResize
+						use:autoResize={post}
 						bind:value={posts[i]}
+						disabled={isRegeneratingThis}
 						placeholder={i === 0 ? 'Tulis atau generate pembuka utas...' : 'Tulis balasan utas berikutnya...'}
 						rows="3"
-						class="w-full bg-transparent resize-none outline-none text-[15px] leading-relaxed text-text-primary placeholder:text-text-muted font-sans border-0 p-0 focus:ring-0"
+						class="w-full bg-transparent resize-none outline-none text-[15px] leading-relaxed text-text-primary placeholder:text-text-muted font-sans border-0 p-0 focus:ring-0 disabled:opacity-50"
 					></textarea>
 
 					<!-- First Post Image Preview (if mediaUrl provided) -->
@@ -161,9 +197,13 @@
 							</svg>
 						</div>
 
-						<!-- Tabular Character Counter -->
-						<div class="text-[12px] font-mono tabular-nums {isOverLimit ? 'text-status-danger font-semibold' : 'text-text-secondary'}">
-							{charCount} / 500
+						<!-- Tabular Word & Character Counter -->
+						<div class="flex items-center gap-2 text-[12px] font-mono tabular-nums">
+							<span class="text-text-muted">{wordCount} kata</span>
+							<span class="text-text-muted">·</span>
+							<span class={isOverLimit ? 'text-status-danger font-semibold' : 'text-text-secondary'}>
+								{charCount} / 500
+							</span>
 						</div>
 					</div>
 				</div>
