@@ -182,7 +182,7 @@ export const shopeeApi = {
 		})
 }
 
-// Media Upload API
+// Media Upload & Cleanup API
 export const mediaApi = {
 	upload: async (file) => {
 		const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null
@@ -197,13 +197,23 @@ export const mediaApi = {
 		const res = await fetch('/api/v1/media/upload', {
 			method: 'POST',
 			headers,
+			credentials: 'include',
 			body: formData
 		})
 
-		const data = await res.json()
+		const data = await res.json().catch(() => ({}))
 		if (!res.ok) {
-			throw new Error(data.error || 'Gagal mengunggah file gambar')
+			const err = new Error(data.error || 'Gagal mengunggah file gambar')
+			err.status = res.status
+			throw err
 		}
 		return data
+	},
+	delete: (url) => {
+		if (!url) return Promise.resolve()
+		const qs = `?url=${encodeURIComponent(url)}`
+		return request(`/api/v1/media${qs}`, {
+			method: 'DELETE'
+		})
 	}
 }

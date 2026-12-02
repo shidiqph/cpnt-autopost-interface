@@ -1,15 +1,20 @@
 <script>
 	export let posts = ['']
 	export let postLabels = []
-	export let mediaUrl = ''
+	export let mediaUrls = ['']
 	export let selectedAccount = null
 	export let isScheduling = false
 	export let regeneratingIndex = -1
+	export let uploadingImageIndex = -1
 	export let lastError = ''
 	export let lastSuccess = ''
 	export let onDismissAlert = () => {}
 	export let onSchedule = () => {}
 	export let onRegeneratePost = null
+	export let onUploadImage = null
+	export let onRemoveImage = null
+
+	let postFileInputs = []
 
 	// Reactive check if any post exceeds 500 characters
 	$: hasError = posts.some(p => (p || '').length > 500)
@@ -18,13 +23,27 @@
 	function addPost() {
 		if (posts.length < 10) {
 			posts = [...posts, '']
+			mediaUrls = [...mediaUrls, '']
 		}
 	}
 
 	function removePost(index) {
 		if (posts.length > 1) {
+			const removedImg = mediaUrls[index]
+			if (removedImg && onRemoveImage) {
+				onRemoveImage(index)
+			}
 			posts = posts.filter((_, i) => i !== index)
+			mediaUrls = mediaUrls.filter((_, i) => i !== index)
 		}
+	}
+
+	function handleFileSelected(index, e) {
+		const file = e.currentTarget.files?.[0]
+		if (file && onUploadImage) {
+			onUploadImage(index, file)
+		}
+		e.currentTarget.value = ''
 	}
 
 	function countWords(text) {
@@ -157,15 +176,15 @@
 						class="w-full bg-transparent resize-none outline-none text-[15px] leading-relaxed text-text-primary placeholder:text-text-muted font-sans border-0 p-0 focus:ring-0 disabled:opacity-50"
 					></textarea>
 
-					<!-- First Post Image Preview (if mediaUrl provided) -->
-					{#if i === 0 && mediaUrl}
+					<!-- Per-Post Image Preview -->
+					{#if mediaUrls[i]}
 						<div class="relative mt-3 rounded-xl overflow-hidden border border-hairline max-h-64 bg-bg-secondary">
-							<img src={mediaUrl} alt="Product Media" class="w-full h-full object-contain max-h-64" />
+							<img src={mediaUrls[i]} alt={`Media Utas ${i + 1}`} class="w-full h-full object-contain max-h-64" />
 							<button
 								type="button"
-								on:click={() => mediaUrl = ''}
-								class="absolute top-2 right-2 bg-black/60 hover:bg-black text-white p-1.5 rounded-full text-[11px] transition-colors"
-								title="Hapus gambar"
+								on:click={() => onRemoveImage ? onRemoveImage(i) : (mediaUrls = mediaUrls.map((u, idx) => idx === i ? '' : u))}
+								class="absolute top-2 right-2 bg-black/70 hover:bg-black text-white p-1.5 rounded-full text-[11px] transition-colors"
+								title="Hapus gambar utas ini"
 							>
 								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 									<line x1="18" y1="6" x2="6" y2="18" />
@@ -176,24 +195,52 @@
 					{/if}
 
 					<!-- Threads Actions Bar & Character Counter -->
-					<div class="flex items-center justify-between mt-3 pt-2 text-text-muted">
-						<!-- Decorative Threads action icons (Heart, Reply, Repost, Share) -->
-						<div class="flex items-center gap-4 text-text-muted">
-							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+					<div class="flex items-center justify-between mt-3 pt-2 text-text-muted gap-2">
+						<div class="flex items-center gap-3 text-text-muted">
+							{#if onUploadImage}
+								<input
+									type="file"
+									accept="image/jpeg,image/png"
+									bind:this={postFileInputs[i]}
+									on:change={(e) => handleFileSelected(i, e)}
+									class="hidden"
+								/>
+								<button
+									type="button"
+									on:click={() => postFileInputs[i]?.click()}
+									disabled={uploadingImageIndex !== -1}
+									class="text-[11px] font-medium px-2 py-1 rounded-lg border border-hairline bg-bg-secondary hover:bg-bg-hover text-text-primary transition-colors flex items-center gap-1 disabled:opacity-50"
+									title={`Pasang gambar JPG/PNG (maks. 4MB) pada Utas ${i + 1}`}
+								>
+									{#if uploadingImageIndex === i}
+										<svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+											<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+											<path d="M12 2a10 10 0 0 1 10 10" />
+										</svg>
+										<span>Mengunggah...</span>
+									{:else}
+										<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+											<rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+											<circle cx="8.5" cy="8.5" r="1.5" />
+											<polyline points="21 15 16 10 5 21" />
+										</svg>
+										<span>{mediaUrls[i] ? 'Ganti Foto' : 'Foto'}</span>
+									{/if}
+								</button>
+							{/if}
+
+							<!-- Decorative Threads action icons (Heart, Reply, Repost) -->
+							<svg class="w-4 h-4 hidden sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
 								<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
 							</svg>
-							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+							<svg class="w-4 h-4 hidden sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
 								<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 							</svg>
-							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+							<svg class="w-4 h-4 hidden sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
 								<polyline points="17 1 21 5 17 9" />
 								<path d="M3 11V9a4 4 0 0 1 4-4h14" />
 								<polyline points="7 23 3 19 7 15" />
 								<path d="M21 13v2a4 4 0 0 1-4 4H3" />
-							</svg>
-							<svg class="w-4 h-4 cursor-pointer hover:text-text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-								<line x1="22" y1="2" x2="11" y2="13" />
-								<polygon points="22 2 15 22 11 13 2 9 22 2" />
 							</svg>
 						</div>
 

@@ -132,37 +132,76 @@
 		}
 	}
 
-	async function handleFileUpload(e) {
-		const file = e.target.files?.[0]
+	async function handleUploadPostImage(index, file) {
 		if (!file) return
 
-		if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-			errorMessage = 'Format file harus berupa JPG, PNG, atau WEBP.'
+		if (!['image/jpeg', 'image/png'].includes(file.type)) {
+			const msg = 'Format gambar harus JPG atau PNG agar kompatibel dengan Meta Threads.'
+			errorMessage = msg
+			showToast('error', 'Format Gambar Tidak Didukung', msg)
 			return
 		}
-		if (file.size > 10 * 1024 * 1024) {
-			errorMessage = 'Ukuran file gambar maksimal 10MB.'
+		if (file.size > 4 * 1024 * 1024) {
+			const msg = 'Ukuran file gambar maksimal 4MB.'
+			errorMessage = msg
+			showToast('error', 'Ukuran Gambar Terlalu Besar', msg)
 			return
 		}
 
-		isUploadingImage = true
+		isUploadingImage = index === 0
+		uploadingImageIndex = index
 		errorMessage = ''
 		try {
+			const previousUrl = mediaUrls[index] || ''
 			const res = await mediaApi.upload(file)
-			mediaUrl = res.media_url
-			generateImageAi = false
-			successMessage = 'Foto sampul berhasil diunggah!'
+			const next = Array.from({ length: Math.max(posts.length, index + 1) }, (_, idx) => mediaUrls[idx] || '')
+			next[index] = res.media_url
+			mediaUrls = next
+			if (index === 0) {
+				mediaUrl = res.media_url
+				generateImageAi = false
+			}
+			// Clean up replaced blob from storage in background
+			if (previousUrl) {
+				mediaApi.delete(previousUrl).catch(() => {})
+			}
+			const msg = `Foto untuk Utas ${index + 1} berhasil diunggah!`
+			successMessage = msg
+			showToast('success', 'Gambar Terpasang', msg)
 		} catch (err) {
-			errorMessage = err.message || 'Gagal mengunggah gambar.'
+			const msg = err.message || 'Gagal mengunggah gambar.'
+			errorMessage = msg
+			showToast('error', 'Gagal Unggah Gambar', msg)
 		} finally {
 			isUploadingImage = false
+			uploadingImageIndex = -1
 			if (fileInputRef) fileInputRef.value = ''
 		}
+	}
+
+	function handleRemovePostImage(index) {
+		const removedUrl = mediaUrls[index] || ''
+		const next = Array.from({ length: Math.max(posts.length, index + 1) }, (_, idx) => mediaUrls[idx] || '')
+		next[index] = ''
+		mediaUrls = next
+		if (index === 0) {
+			mediaUrl = ''
+		}
+		if (removedUrl) {
+			mediaApi.delete(removedUrl).catch(() => {})
+		}
+	}
+
+	async function handleFileUpload(e) {
+		const file = e.target.files?.[0]
+		await handleUploadPostImage(0, file)
 	}
 
 	// Preview & Execution State
 	let posts = ['']
 	let mediaUrl = ''
+	let mediaUrls = ['']
+	let uploadingImageIndex = -1
 	let accounts = []
 	let rulesPresets = []
 	let favoriteTrends = []
@@ -173,6 +212,10 @@
 	let errorMessage = ''
 	let toast = null
 	let toastTimer = null
+
+	$: if (mediaUrls.length < posts.length) {
+		mediaUrls = [...mediaUrls, ...Array(posts.length - mediaUrls.length).fill('')]
+	}
 
 	$: postLabels = mode === 'listicle'
 		? posts.map((_, i) => (i === 0 ? 'Utas 1 · Hook' : `Utas ${i + 1} · Produk ${i}`))
@@ -436,10 +479,14 @@
 
 			if (copyRes && copyRes.posts && copyRes.posts.length > 0) {
 				posts = copyRes.posts
+				mediaUrls = Array.from({ length: copyRes.posts.length }, (_, idx) => mediaUrls[idx] || '')
 			}
 
 			if (imgRes && imgRes.media_url) {
 				mediaUrl = imgRes.media_url
+				const next = Array.from({ length: Math.max(posts.length, 1) }, (_, idx) => mediaUrls[idx] || '')
+				next[0] = imgRes.media_url
+				mediaUrls = next
 			}
 
 			successMessage = 'Utas berhasil di-generate! Anda bisa mengedit teks langsung di panel pratinjau.'
@@ -563,13 +610,15 @@
 
 		isScheduling = true
 		try {
+			const alignedMediaUrls = posts.map((_, idx) => mediaUrls[idx] || '')
 			await postsApi.create({
 				threads_account_id: selectedAccountId,
 				affiliate_url: mainAffiliateUrl,
 				post_count: posts.length,
 				applied_rules: mode === 'cpnt' ? selectedRules : ['Listicle'],
 				thread_payload: posts,
-				media_url: mediaUrl || null,
+				media_url: alignedMediaUrls[0] || null,
+				media_urls: alignedMediaUrls,
 				topic: topic.trim() || null,
 				scheduled_at: scheduleDate.toISOString()
 			})
@@ -595,6 +644,7 @@
 			]
 			posts = ['']
 			mediaUrl = ''
+			mediaUrls = ['']
 			selectedHook = ''
 		} catch (err) {
 			const errMsg = err.message || 'Gagal menjadwalkan utas ke antrean.'
@@ -1310,7 +1360,7 @@
 
 					<input
 						type="file"
-						accept="image/jpeg,image/png,image/webp"
+						accept="image/jpeg,image/png"
 						bind:this={fileInputRef}
 						on:change={handleFileUpload}
 						class="hidden"
@@ -1325,8 +1375,8 @@
 									class="w-12 h-12 object-cover rounded-lg border border-hairline flex-shrink-0"
 								/>
 								<div class="flex flex-col min-w-0">
-									<span class="text-[12px] font-semibold text-text-primary truncate">Sampul Terpasang</span>
-									<span class="text-[11px] text-text-muted truncate font-mono">{mediaUrl}</span>
+									<span class="text-[12px] font-semibold text-text-primary truncate">Sampul Terpasang (Utas 1)</span>
+									<span class="text-[11px] text-text-muted truncate font-mono">Otomatis dihapus dari storage setelah terbit</span>
 								</div>
 							</div>
 							<div class="flex items-center gap-2 flex-shrink-0">
@@ -1340,7 +1390,7 @@
 								</button>
 								<button
 									type="button"
-									on:click={() => mediaUrl = ''}
+									on:click={() => handleRemovePostImage(0)}
 									class="px-2.5 py-1 text-[12px] border border-hairline rounded-lg font-medium text-text-muted hover:text-text-primary hover:border-border-strong transition-colors"
 								>
 									Hapus
@@ -1348,28 +1398,33 @@
 							</div>
 						</div>
 					{:else}
-						<div class="flex items-center gap-2">
-							<button
-								type="button"
-								on:click={() => fileInputRef?.click()}
-								disabled={isUploadingImage}
-								class="flex items-center gap-2 px-3 py-2 text-[12px] font-medium border border-hairline rounded-xl bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong transition-colors disabled:opacity-50"
-							>
-								{#if isUploadingImage}
-									<svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-										<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
-										<path d="M12 2a10 10 0 0 1 10 10" />
-									</svg>
-									<span>Mengunggah...</span>
-								{:else}
-									<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-										<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-										<polyline points="17 8 12 3 7 8" />
-										<line x1="12" y1="3" x2="12" y2="15" />
-									</svg>
-									<span>Unggah Gambar Sampul (JPG/PNG/WEBP)</span>
-								{/if}
-							</button>
+						<div class="flex flex-col gap-1.5">
+							<div class="flex items-center gap-2">
+								<button
+									type="button"
+									on:click={() => fileInputRef?.click()}
+									disabled={isUploadingImage}
+									class="flex items-center gap-2 px-3 py-2 text-[12px] font-medium border border-hairline rounded-xl bg-bg-secondary text-text-primary hover:bg-bg-hover hover:border-border-strong transition-colors disabled:opacity-50"
+								>
+									{#if isUploadingImage}
+										<svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+											<circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+											<path d="M12 2a10 10 0 0 1 10 10" />
+										</svg>
+										<span>Mengunggah...</span>
+									{:else}
+										<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+											<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+											<polyline points="17 8 12 3 7 8" />
+											<line x1="12" y1="3" x2="12" y2="15" />
+										</svg>
+										<span>Unggah Gambar Utas 1 (JPG/PNG, maks. 4MB)</span>
+									{/if}
+								</button>
+							</div>
+							<span class="text-[11px] text-text-muted">
+								Tip: Anda juga bisa pasang foto di <strong>Utas 2, 3, dst.</strong> langsung lewat tombol <strong>Foto</strong> di panel Pratinjau Utas. Gambar otomatis dihapus dari storage setelah terbit.
+							</span>
 						</div>
 					{/if}
 
@@ -1468,16 +1523,19 @@
 		<div class="lg:col-span-5 lg:sticky lg:top-8">
 			<ThreadPreview
 				bind:posts={posts}
-				bind:mediaUrl={mediaUrl}
+				bind:mediaUrls={mediaUrls}
 				{postLabels}
 				{selectedAccount}
 				{isScheduling}
 				{regeneratingIndex}
+				{uploadingImageIndex}
 				lastError={errorMessage}
 				lastSuccess={successMessage}
 				onDismissAlert={() => { errorMessage = ''; successMessage = ''; closeToast(); }}
 				onSchedule={handleSchedule}
 				onRegeneratePost={mode !== 'bulk' ? handleRegenerateSinglePost : null}
+				onUploadImage={handleUploadPostImage}
+				onRemoveImage={handleRemovePostImage}
 			/>
 		</div>
 	</div>
