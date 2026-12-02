@@ -156,7 +156,7 @@
 				<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold uppercase bg-accent-primary text-bg-primary">
 					Trend Hijacking
 				</span>
-				<span class="text-[12px] text-text-muted">Gemini 2.5 Flash + Live Web Search</span>
+				<span class="text-[12px] text-text-muted">Gemini 3.8 / 4.0 Round-Robin + Live Web Search</span>
 			</div>
 			<h1 class="text-[26px] sm:text-[30px] font-bold tracking-tight text-text-primary">
 				Hot & Viral Topics
